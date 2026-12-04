@@ -200,10 +200,15 @@ module "my_app_database" {
 }
 ```
 
-Both are left out of the `Cluster` spec when unset. Setting or changing either
-rolls the instances, replicas first and the primary last. The affinity only
-places pods: with node-local storage, an instance whose volume is already bound
-to a node stays there until it is rebuilt.
+Both are left out of the `Cluster` spec when unset. Changing `affinity` rolls
+the instances, replicas first and the primary last. Changing only
+`priority_class_name` does not: CNPG (checked on 1.30) leaves the priority class
+out of its pod comparison, so running instances keep their old priority until
+they are recreated, by another rollout or a restart
+(`kubectl cnpg restart <cluster>`).
+
+The affinity only places pods: with node-local storage, an instance whose volume
+is already bound to a node stays there until it is rebuilt.
 
 `"required"` leaves an instance Pending when no zone is free, for example while
 one zone is down for maintenance. Only use it with at least as many zones as
