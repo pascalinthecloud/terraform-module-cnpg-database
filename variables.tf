@@ -78,6 +78,13 @@ variable "cluster" {
     pod_monitor_labels                      = optional(map(string), {})
     switchover_delay                        = optional(number) # spec.switchoverDelay: seconds the old primary gets to shut down on a switchover/failover; null = CNPG default (3600)
     image_name                              = optional(string) # spec.imageName: PostgreSQL operand image, e.g. ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie; null = CNPG default, fixed at creation
+    priority_class_name                     = optional(string) # spec.priorityClassName for the instance pods; null = no class (priority 0)
+    # spec.affinity: instance pod placement. null = CNPG default (preferred anti-affinity on kubernetes.io/hostname).
+    affinity = optional(object({
+      enable_pod_anti_affinity = optional(bool)   # null = CNPG default (true)
+      topology_key             = optional(string) # e.g. topology.kubernetes.io/zone; null = kubernetes.io/hostname
+      pod_anti_affinity_type   = optional(string) # "preferred" or "required"; null = preferred
+    }))
     resources = optional(object({
       requests = optional(object({
         memory = optional(string, "512Mi")
@@ -99,6 +106,11 @@ variable "cluster" {
   validation {
     condition     = var.cluster.image_name == null ? true : can(regex("(:[A-Za-z0-9_][A-Za-z0-9_.-]*|@sha256:[a-f0-9]{64})$", var.cluster.image_name)) && !endswith(var.cluster.image_name, ":latest")
     error_message = "image_name must carry an explicit tag or digest (not :latest): CNPG only does a controlled rolling update when the image reference changes."
+  }
+
+  validation {
+    condition     = var.cluster.affinity == null ? true : contains(["preferred", "required"], coalesce(var.cluster.affinity.pod_anti_affinity_type, "preferred"))
+    error_message = "affinity.pod_anti_affinity_type must be \"preferred\" or \"required\" (or null for the CNPG default)."
   }
 
   validation {

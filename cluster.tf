@@ -143,6 +143,28 @@ resource "kubernetes_manifest" "cluster" {
       # is written once, at creation: operator upgrades never move an existing
       # cluster to a newer PostgreSQL minor, so pin it to control minor upgrades.
       var.cluster.image_name != null ? { imageName = var.cluster.image_name } : {},
+      # spec.priorityClassName: omitted unless set. Lets the instances preempt
+      # lower-priority pods when a node is lost, instead of staying Pending.
+      # Setting or changing it (like affinity below) rolls the instances:
+      # replicas first, then the primary (spec.primaryUpdateMethod).
+      var.cluster.priority_class_name != null ? { priorityClassName = var.cluster.priority_class_name } : {},
+      # spec.affinity: omitted unless set, so CNPG keeps its default (preferred
+      # anti-affinity on kubernetes.io/hostname). Unset fields are left out too.
+      # With node-local storage an existing instance stays on its node: the new rule
+      # only applies when an instance is rebuilt. Selected by index so each
+      # shape keeps its own type.
+      [
+        {},
+        {
+          affinity = {
+            for k, v in {
+              enablePodAntiAffinity = try(var.cluster.affinity.enable_pod_anti_affinity, null)
+              topologyKey           = try(var.cluster.affinity.topology_key, null)
+              podAntiAffinityType   = try(var.cluster.affinity.pod_anti_affinity_type, null)
+            } : k => v if v != null
+          }
+        },
+      ][var.cluster.affinity != null ? 1 : 0],
       # spec.backup: omitted when backups are disabled; plugin mode keeps only the
       # target (the configuration lives in the ObjectStore); in-tree mode carries the
       # full barmanObjectStore block. Selected by index so each shape keeps its own type.
