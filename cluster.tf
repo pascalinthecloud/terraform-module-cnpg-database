@@ -145,8 +145,10 @@ resource "kubernetes_manifest" "cluster" {
       var.cluster.image_name != null ? { imageName = var.cluster.image_name } : {},
       # spec.priorityClassName: omitted unless set. Lets the instances preempt
       # lower-priority pods when a node is lost, instead of staying Pending.
-      # Setting or changing it (like affinity below) rolls the instances:
-      # replicas first, then the primary (spec.primaryUpdateMethod).
+      # Setting or changing it alone does NOT roll the instances: CNPG (1.30)
+      # leaves priorityClassName out of its pod spec comparison. Running pods
+      # keep their old priority until they are recreated (any other rollout,
+      # a restart, a rebuild).
       var.cluster.priority_class_name != null ? { priorityClassName = var.cluster.priority_class_name } : {},
       # spec.affinity: omitted unless set, so CNPG keeps its default (preferred
       # anti-affinity on kubernetes.io/hostname). Unset fields are left out too.
