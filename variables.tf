@@ -12,6 +12,15 @@ variable "databases" {
     pg_database_name            = optional(string, "")
     create_connection_secret    = optional(bool, true)
     connection_secret_namespace = optional(string, "")
+    # spec.extensions of the Database object: extensions the operator creates (or
+    # drops) in this database as superuser. Each must ship in the operand image.
+    # [] = none, and the key is left out of the spec.
+    extensions = optional(list(object({
+      name    = string
+      ensure  = optional(string, "present") # "present" or "absent"
+      version = optional(string)            # null = default_version of the control file, never updated
+      schema  = optional(string)            # null = the control file's schema, else the default creation schema
+    })), [])
   }))
   default   = []
   sensitive = true
@@ -46,6 +55,23 @@ variable "databases" {
       contains(["delete", "retain"], db.database_reclaim_policy)
     ])
     error_message = "Each database_reclaim_policy must be either \"delete\" or \"retain\"."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for db in var.databases : [
+        for ext in db.extensions : contains(["present", "absent"], ext.ensure)
+      ]
+    ]))
+    error_message = "Each extensions[].ensure must be either \"present\" or \"absent\"."
+  }
+
+  validation {
+    condition = alltrue([
+      for db in var.databases :
+      length(db.extensions) == length(distinct([for ext in db.extensions : ext.name]))
+    ])
+    error_message = "Extension names must be unique within a database."
   }
 }
 

@@ -18,13 +18,34 @@ resource "kubernetes_manifest" "database" {
       namespace = var.cluster.namespace
       labels    = var.labels
     }
-    spec = {
-      cluster = {
-        name = var.cluster.name
-      }
-      name                  = each.value.pg_database_name != null && each.value.pg_database_name != "" ? each.value.pg_database_name : replace(each.value.name, "-", "_")
-      owner                 = each.value.owner
-      databaseReclaimPolicy = each.value.database_reclaim_policy
-    }
+    spec = merge(
+      {
+        cluster = {
+          name = var.cluster.name
+        }
+        name                  = each.value.pg_database_name != null && each.value.pg_database_name != "" ? each.value.pg_database_name : replace(each.value.name, "-", "_")
+        owner                 = each.value.owner
+        databaseReclaimPolicy = each.value.database_reclaim_policy
+      },
+      # spec.extensions: omitted when the list is empty, so databases without
+      # extensions keep their manifest and get no diff. Unset fields are left out
+      # too: an explicit null would be sent to the API server. Selected by index
+      # so each shape keeps its own type.
+      [
+        {},
+        {
+          extensions = [
+            for ext in each.value.extensions : {
+              for k, v in {
+                name    = ext.name
+                ensure  = ext.ensure
+                version = ext.version
+                schema  = ext.schema
+              } : k => v if v != null
+            }
+          ]
+        },
+      ][length(each.value.extensions) > 0 ? 1 : 0],
+    )
   }
 }

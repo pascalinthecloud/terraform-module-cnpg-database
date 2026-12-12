@@ -7,6 +7,7 @@ Terraform module for creating PostgreSQL databases in CloudNative-PG clusters wi
 - 🔐 Automatic password secret creation with hot-reload support
 - 📦 Database and user provisioned declaratively
 - 🔌 Connection details secret for easy application integration
+- 🧩 PostgreSQL extensions per database, created by the operator (e.g. pgvector)
 - 🏷️ Customizable labels for all resources
 - ✅ Input validation for security best practices
 - 💾 S3-based backup configuration with CloudNativePG/Barman
@@ -102,6 +103,42 @@ module "my_app_database" {
   }
 }
 ```
+
+### PostgreSQL Extensions
+
+The operator creates the listed extensions in the database as superuser (`Database`
+`spec.extensions`, CloudNativePG 1.26 or later), so the owner role needs no
+superuser rights for `CREATE EXTENSION`. The extension has to ship in the operand
+image: the `standard` and `system` images of CloudNativePG carry pgvector, the
+`minimal` image does not.
+
+```hcl
+module "my_app_database" {
+  source = "github.com/pascalinthecloud/terraform-module-cnpg-database"
+
+  databases = [{
+    name     = "my-app"
+    owner    = "my_app_user"
+    password = var.database_password
+    extensions = [
+      { name = "vector" }, # pgvector, default version of the image
+    ]
+  }]
+
+  cluster = {
+    name       = "shared-postgres-prod"
+    namespace  = "databases-prod"
+    image_name = "ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie"
+  }
+}
+```
+
+`extensions` is left out of the `Database` spec when empty, so existing callers
+get no diff. Adding an extension does not restart the instances. Set
+`ensure = "absent"` to drop one: removing the entry only stops the operator from
+managing it, the extension stays in the database. Without `version` the operator
+installs the default version of the control file once and leaves it there when a
+newer image brings a newer one; set `version` to run `ALTER EXTENSION ... UPDATE`.
 
 ### With S3 Backups Enabled
 
@@ -256,7 +293,7 @@ No modules.
 |------|-------------|------|---------|:--------:|
 | <a name="input_backup"></a> [backup](#input\_backup) | Backup configuration for S3-based backups using Barman | <pre>object({<br/>    enabled                 = optional(bool, false)<br/>    s3_endpoint_url         = optional(string, "")<br/>    s3_bucket_name          = optional(string, "")<br/>    s3_access_key_id        = optional(string, "")<br/>    s3_secret_access_key    = optional(string, "")<br/>    retention_policy        = optional(string, "30d")<br/>    schedule                = optional(string, "0 2 * * *")<br/>    wal_compression         = optional(string, "gzip")<br/>    data_compression        = optional(string, "gzip")<br/>    jobs                    = optional(number, 2)<br/>    target                  = optional(string, "prefer-standby")<br/>    create_scheduled_backup = optional(bool, true)<br/>    immediate               = optional(bool, false)<br/>    # "barmanObjectStore" = in-tree Barman Cloud (deprecated in CNPG 1.26, removed in 1.31)<br/>    # "plugin"            = Barman Cloud Plugin (barman-cloud.cloudnative-pg.io), which must be installed<br/>    method = optional(string, "barmanObjectStore")<br/>  })</pre> | `{}` | no |
 | <a name="input_cluster"></a> [cluster](#input\_cluster) | CloudNative-PG cluster configuration object | <pre>object({<br/>    name                                    = optional(string, "default-cluster")<br/>    namespace                               = optional(string, "default")<br/>    instances                               = optional(number, 1)<br/>    storage_class                           = optional(string, "longhorn") # Override with your cluster's available storage class<br/>    storage_size                            = optional(string, "10Gi")<br/>    inherited_labels                        = optional(map(string), {})<br/>    inherited_annotations                   = optional(map(string), {})<br/>    postgresql_max_connections              = optional(string, "100")<br/>    postgresql_shared_buffers               = optional(string, "256MB")<br/>    postgresql_effective_cache_size         = optional(string, "1GB")<br/>    postgresql_maintenance_work_mem         = optional(string, "64MB")<br/>    postgresql_checkpoint_completion_target = optional(string, "0.9")<br/>    postgresql_wal_buffers                  = optional(string, "16MB")<br/>    postgresql_default_statistics_target    = optional(string, "100")<br/>    postgresql_random_page_cost             = optional(string, "1.1")<br/>    postgresql_effective_io_concurrency     = optional(string, "200")<br/>    postgresql_work_mem                     = optional(string, "2621kB")<br/>    postgresql_min_wal_size                 = optional(string, "512MB")<br/>    postgresql_max_wal_size                 = optional(string, "2GB")<br/>    postgresql_max_slot_wal_keep_size       = optional(string, "10GB") # Cap WAL kept for an inactive replication slot; -1 (unlimited) lets a down replica fill the primary and halt it<br/>    bootstrap_database                      = optional(string, "postgres")<br/>    bootstrap_owner                         = optional(string, "postgres")<br/>    enable_pod_monitor                      = optional(bool, true)<br/>    pod_monitor_labels                      = optional(map(string), {})<br/>    switchover_delay                        = optional(number) # spec.switchoverDelay: seconds the old primary gets to shut down on a switchover/failover; null = CNPG default (3600)<br/>    image_name                              = optional(string) # spec.imageName: PostgreSQL operand image, e.g. ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie; null = CNPG default, fixed at creation<br/>    priority_class_name                     = optional(string) # spec.priorityClassName for the instance pods; null = no class (priority 0)<br/>    # spec.affinity: instance pod placement. null = CNPG default (preferred anti-affinity on kubernetes.io/hostname).<br/>    affinity = optional(object({<br/>      enable_pod_anti_affinity = optional(bool)   # null = CNPG default (true)<br/>      topology_key             = optional(string) # e.g. topology.kubernetes.io/zone; null = kubernetes.io/hostname<br/>      pod_anti_affinity_type   = optional(string) # "preferred" or "required"; null = preferred<br/>    }))<br/>    resources = optional(object({<br/>      requests = optional(object({<br/>        memory = optional(string, "512Mi")<br/>        cpu    = optional(string, "250m")<br/>      }), {})<br/>      limits = optional(object({<br/>        memory = optional(string)<br/>        cpu    = optional(string)<br/>      }), null)<br/>    }), {})<br/>  })</pre> | `{}` | no |
-| <a name="input_databases"></a> [databases](#input\_databases) | List of databases to create. Each object must have name, owner, password, and database\_reclaim\_policy.<br/>If the list is empty, the cluster will be created with no managed database users.<br/>Users can manually add roles to the cluster or add databases through this module later. | <pre>list(object({<br/>    name                        = string<br/>    owner                       = string<br/>    password                    = string<br/>    database_reclaim_policy     = optional(string, "retain")<br/>    pg_database_name            = optional(string, "")<br/>    create_connection_secret    = optional(bool, true)<br/>    connection_secret_namespace = optional(string, "")<br/>  }))</pre> | `[]` | no |
+| <a name="input_databases"></a> [databases](#input\_databases) | List of databases to create. Each object must have name, owner, password, and database\_reclaim\_policy.<br/>If the list is empty, the cluster will be created with no managed database users.<br/>Users can manually add roles to the cluster or add databases through this module later. | <pre>list(object({<br/>    name                        = string<br/>    owner                       = string<br/>    password                    = string<br/>    database_reclaim_policy     = optional(string, "retain")<br/>    pg_database_name            = optional(string, "")<br/>    create_connection_secret    = optional(bool, true)<br/>    connection_secret_namespace = optional(string, "")<br/>    # spec.extensions of the Database object: extensions the operator creates (or<br/>    # drops) in this database as superuser. Each must ship in the operand image.<br/>    # [] = none, and the key is left out of the spec.<br/>    extensions = optional(list(object({<br/>      name    = string<br/>      ensure  = optional(string, "present") # "present" or "absent"<br/>      version = optional(string)            # null = default_version of the control file, never updated<br/>      schema  = optional(string)            # null = the control file's schema, else the default creation schema<br/>    })), [])<br/>  }))</pre> | `[]` | no |
 | <a name="input_labels"></a> [labels](#input\_labels) | Additional labels to add to all resources | `map(string)` | `{}` | no |
 | <a name="input_recovery"></a> [recovery](#input\_recovery) | Bootstrap the cluster from an existing Barman object store instead of initdb - a DRP restore<br/>or a clone of another cluster. When enabled, spec.bootstrap.recovery plus spec.externalClusters<br/>replace spec.bootstrap.initdb, and var.cluster.bootstrap\_database/bootstrap\_owner are ignored.<br/><br/>Recovery only happens once, when the cluster is first created: changing these values afterwards<br/>does not re-run it, the cluster has to be destroyed and created again.<br/><br/>Leave every target\_* and backup\_id unset to recover to the end of the WAL archive.<br/><br/>The restored cluster keeps the roles, passwords and databases of the source. Combine it with<br/>databases = [] so the module does not create Database objects or reset owner passwords on<br/>restored data. | <pre>object({<br/>    enabled = optional(bool, false)<br/><br/>    # serverName of the source cluster inside the object store - the folder the source<br/>    # archived into, which is the source cluster's own name unless it was overridden.<br/>    source_server_name = optional(string, "")<br/><br/>    # Source object store. The credentials only need read access.<br/>    s3_bucket_name       = optional(string, "")<br/>    s3_endpoint_url      = optional(string, "")<br/>    s3_access_key_id     = optional(string, "")<br/>    s3_secret_access_key = optional(string, "")<br/>    # Use an existing secret (keys ACCESS_KEY_ID / ACCESS_SECRET_KEY) instead of the<br/>    # access keys above, e.g. the backup credentials secret of the source cluster.<br/>    credentials_secret = optional(string, "")<br/><br/>    wal_max_parallel = optional(number, 2)<br/><br/>    # spec.bootstrap.recovery.recoveryTarget - at most one of these<br/>    target_time      = optional(string) # e.g. "2026-11-13 09:30:00+00"<br/>    target_lsn       = optional(string)<br/>    target_name      = optional(string)<br/>    target_xid       = optional(string)<br/>    target_tli       = optional(string) # target timeline: "latest" or a positive integer<br/>    target_immediate = optional(bool)   # stop as soon as a consistent state is reached<br/>    target_exclusive = optional(bool)   # CRD field "exclusive"; false (the CNPG default) is meaningful<br/>    backup_id        = optional(string)<br/>  })</pre> | `{}` | no |
 
