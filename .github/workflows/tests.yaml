@@ -1,0 +1,112 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "go test -run pattern (default: all integration tests)"
+        required: false
+        default: "."
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit (${{ matrix.binary }} ${{ matrix.version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The current release and the oldest one allowed by required_version.
+          - { binary: terraform, version: 1.17.3 }
+          - { binary: terraform, version: 1.9.0 }
+          - { binary: tofu, version: 1.13.1 }
+          - { binary: tofu, version: 1.9.0 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        if: matrix.binary == 'terraform'
+        with:
+          terraform_version: ${{ matrix.version }}
+          terraform_wrapper: false
+
+      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
+        if: matrix.binary == 'tofu'
+        with:
+          tofu_version: ${{ matrix.version }}
+          tofu_wrapper: false
+
+      - name: Unit tests
+        run: make test-unit TF=${{ matrix.binary }}
+
+  integration:
+    name: Integration (CNPG ${{ matrix.cnpg }}, provider ${{ matrix.provider }})
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # The previous minor and the latest release of the operator.
+        cnpg: ["1.30.3", "1.31.0"]
+        provider: ["latest"]
+        terraform: ["1.17.3"]
+        include:
+          # The oldest kubernetes provider and Terraform allowed in providers.tf.
+          - cnpg: "1.31.0"
+            provider: "2.8.0"
+            terraform: "1.9.0"
+    env:
+      CNPG_VERSION: ${{ matrix.cnpg }}
+      # Empty = the newest release
+      KUBERNETES_PROVIDER_VERSION: ${{ matrix.provider != 'latest' && matrix.provider || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # tags, for the upgrade-from-last-release test
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: tests/integration/go.mod
+          cache-dependency-path: tests/integration/go.sum
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ matrix.terraform }}
+          terraform_wrapper: false # Terratest reads the raw output
+
+      - name: Create kind cluster with CNPG
+        run: make kind-up
+
+      - name: Integration tests
+        env:
+          # Through the environment, never expanded into the script: the input is free text.
+          RUN_PATTERN: ${{ inputs.run || '.' }}
+        run: make test-integration TF=terraform RUN="$RUN_PATTERN"
+
+      # Last, because it changes the operator of the kind cluster.
+      - name: Operator upgrade to 1.31.0
+        if: matrix.cnpg == '1.30.3'
+        run: make test-integration TF=terraform RUN=TestOperatorUpgrade OPERATOR_UPGRADE_TO=1.31.0
+
+      - name: Collect diagnostics
+        if: failure()
+        run: tests/kind/dump.sh "$RUNNER_TEMP/diagnostics"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: diagnostics-cnpg-${{ matrix.cnpg }}-provider-${{ matrix.provider }}
+          path: ${{ runner.temp }}/diagnostics
+          retention-days: 7

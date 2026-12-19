@@ -53,7 +53,7 @@ module "example_app_database" {
     s3_access_key_id        = var.s3_access_key_id
     s3_secret_access_key    = var.s3_secret_access_key
     retention_policy        = "90d"
-    schedule                = "0 2 * * *" # Daily at 2 AM UTC
+    schedule                = "0 0 2 * * *" # Daily at 2 AM UTC (6 fields: leading seconds)
     wal_compression         = "gzip"
     data_compression        = "gzip"
     target                  = "prefer-standby"

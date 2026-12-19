@@ -1,4 +1,9 @@
 locals {
+  # metadata.labels for kubernetes_manifest resources: left out when var.labels is
+  # empty, because the API server returns an empty map as null and the provider then
+  # fails the apply with "Provider produced inconsistent result after apply".
+  manifest_labels = length(var.labels) > 0 ? { labels = var.labels } : {}
+
   # Create a non-sensitive version of databases for use in for_each
   # This is required because for_each keys cannot be sensitive values
   # Note: The passwords remain sensitive when used in the secret data blocks
@@ -15,6 +20,12 @@ locals {
   # Via a conditional (not a bare [0] index) because the in-tree spec fragment is
   # evaluated even when unused, and the secret doesn't exist with backups disabled.
   backup_secret_name = nonsensitive(var.backup.enabled) ? kubernetes_secret_v1.backup_credentials[0].metadata[0].name : ""
+
+  # "none" = key left out: the CRDs only accept real algorithms, unset means uncompressed.
+  # nonsensitive() only in the condition: on the value it would change the sensitivity
+  # recorded in the state and show existing clusters an update in the plan.
+  backup_wal_compression  = nonsensitive(var.backup.wal_compression) != "none" ? { compression = var.backup.wal_compression } : {}
+  backup_data_compression = nonsensitive(var.backup.data_compression) != "none" ? { compression = var.backup.data_compression } : {}
 
   barman_plugin_name = "barman-cloud.cloudnative-pg.io"
   object_store_name  = "${var.cluster.name}-backup"

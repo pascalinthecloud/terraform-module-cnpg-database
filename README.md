@@ -181,7 +181,7 @@ module "my_app_database" {
 ### Backups via the Barman Cloud Plugin
 
 CloudNativePG deprecated its in-tree Barman Cloud support in 1.26 and removes it in
-1.31. Set `backup.method = "plugin"` to use the
+1.32. Set `backup.method = "plugin"` to use the
 [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) instead
 (the plugin must be installed in the cluster). The default stays
 `"barmanObjectStore"`, so existing configurations produce no diff.
@@ -251,19 +251,22 @@ is already bound to a node stays there until it is rebuilt.
 one zone is down for maintenance. Only use it with at least as many zones as
 instances.
 
+Changing `cluster.name` or `cluster.namespace` **replaces the cluster**: it is destroyed with its
+volumes and an empty one is created.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0 |
-| <a name="requirement_kubernetes"></a> [kubernetes](#requirement\_kubernetes) | >= 2.0 |
+| <a name="requirement_kubernetes"></a> [kubernetes](#requirement\_kubernetes) | >= 2.8 |
 
 ## Providers
 
 | Name | Version |
 |------|---------|
-| <a name="provider_kubernetes"></a> [kubernetes](#provider\_kubernetes) | >= 2.0 |
+| <a name="provider_kubernetes"></a> [kubernetes](#provider\_kubernetes) | >= 2.8 |
 
 ## Modules
 
@@ -291,11 +294,11 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
-| <a name="input_backup"></a> [backup](#input\_backup) | Backup configuration for S3-based backups using Barman | <pre>object({<br/>    enabled                 = optional(bool, false)<br/>    s3_endpoint_url         = optional(string, "")<br/>    s3_bucket_name          = optional(string, "")<br/>    s3_access_key_id        = optional(string, "")<br/>    s3_secret_access_key    = optional(string, "")<br/>    retention_policy        = optional(string, "30d")<br/>    schedule                = optional(string, "0 2 * * *")<br/>    wal_compression         = optional(string, "gzip")<br/>    data_compression        = optional(string, "gzip")<br/>    jobs                    = optional(number, 2)<br/>    target                  = optional(string, "prefer-standby")<br/>    create_scheduled_backup = optional(bool, true)<br/>    immediate               = optional(bool, false)<br/>    # "barmanObjectStore" = in-tree Barman Cloud (deprecated in CNPG 1.26, removed in 1.31)<br/>    # "plugin"            = Barman Cloud Plugin (barman-cloud.cloudnative-pg.io), which must be installed<br/>    method = optional(string, "barmanObjectStore")<br/>  })</pre> | `{}` | no |
+| <a name="input_backup"></a> [backup](#input\_backup) | Backup configuration for S3-based backups using Barman | <pre>object({<br/>    enabled                 = optional(bool, false)<br/>    s3_endpoint_url         = optional(string, "")<br/>    s3_bucket_name          = optional(string, "")<br/>    s3_access_key_id        = optional(string, "")<br/>    s3_secret_access_key    = optional(string, "")<br/>    retention_policy        = optional(string, "30d")<br/>    schedule                = optional(string, "0 0 2 * * *") # 6-field cron, leading seconds: daily at 02:00 UTC<br/>    wal_compression         = optional(string, "gzip")<br/>    data_compression        = optional(string, "gzip")<br/>    jobs                    = optional(number, 2)<br/>    target                  = optional(string, "prefer-standby")<br/>    create_scheduled_backup = optional(bool, true)<br/>    immediate               = optional(bool, false)<br/>    # "barmanObjectStore" = in-tree Barman Cloud (deprecated in CNPG 1.26, removed in 1.32)<br/>    # "plugin"            = Barman Cloud Plugin (barman-cloud.cloudnative-pg.io), which must be installed<br/>    method = optional(string, "barmanObjectStore")<br/>  })</pre> | `{}` | no |
 | <a name="input_cluster"></a> [cluster](#input\_cluster) | CloudNative-PG cluster configuration object | <pre>object({<br/>    name                                    = optional(string, "default-cluster")<br/>    namespace                               = optional(string, "default")<br/>    instances                               = optional(number, 1)<br/>    storage_class                           = optional(string, "longhorn") # Override with your cluster's available storage class<br/>    storage_size                            = optional(string, "10Gi")<br/>    inherited_labels                        = optional(map(string), {})<br/>    inherited_annotations                   = optional(map(string), {})<br/>    postgresql_max_connections              = optional(string, "100")<br/>    postgresql_shared_buffers               = optional(string, "256MB")<br/>    postgresql_effective_cache_size         = optional(string, "1GB")<br/>    postgresql_maintenance_work_mem         = optional(string, "64MB")<br/>    postgresql_checkpoint_completion_target = optional(string, "0.9")<br/>    postgresql_wal_buffers                  = optional(string, "16MB")<br/>    postgresql_default_statistics_target    = optional(string, "100")<br/>    postgresql_random_page_cost             = optional(string, "1.1")<br/>    postgresql_effective_io_concurrency     = optional(string, "200")<br/>    postgresql_work_mem                     = optional(string, "2621kB")<br/>    postgresql_min_wal_size                 = optional(string, "512MB")<br/>    postgresql_max_wal_size                 = optional(string, "2GB")<br/>    postgresql_max_slot_wal_keep_size       = optional(string, "10GB") # Cap WAL kept for an inactive replication slot; -1 (unlimited) lets a down replica fill the primary and halt it<br/>    bootstrap_database                      = optional(string, "postgres")<br/>    bootstrap_owner                         = optional(string, "postgres")<br/>    enable_pod_monitor                      = optional(bool, true)<br/>    pod_monitor_labels                      = optional(map(string), {})<br/>    switchover_delay                        = optional(number) # spec.switchoverDelay: seconds the old primary gets to shut down on a switchover/failover; null = CNPG default (3600)<br/>    image_name                              = optional(string) # spec.imageName: PostgreSQL operand image, e.g. ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie; null = CNPG default, fixed at creation<br/>    priority_class_name                     = optional(string) # spec.priorityClassName for the instance pods; null = no class (priority 0)<br/>    # spec.affinity: instance pod placement. null = CNPG default (preferred anti-affinity on kubernetes.io/hostname).<br/>    affinity = optional(object({<br/>      enable_pod_anti_affinity = optional(bool)   # null = CNPG default (true)<br/>      topology_key             = optional(string) # e.g. topology.kubernetes.io/zone; null = kubernetes.io/hostname<br/>      pod_anti_affinity_type   = optional(string) # "preferred" or "required"; null = preferred<br/>    }))<br/>    resources = optional(object({<br/>      requests = optional(object({<br/>        memory = optional(string, "512Mi")<br/>        cpu    = optional(string, "250m")<br/>      }), {})<br/>      limits = optional(object({<br/>        memory = optional(string)<br/>        cpu    = optional(string)<br/>      }), null)<br/>    }), {})<br/>  })</pre> | `{}` | no |
 | <a name="input_databases"></a> [databases](#input\_databases) | List of databases to create. Each object must have name, owner, password, and database\_reclaim\_policy.<br/>If the list is empty, the cluster will be created with no managed database users.<br/>Users can manually add roles to the cluster or add databases through this module later. | <pre>list(object({<br/>    name                        = string<br/>    owner                       = string<br/>    password                    = string<br/>    database_reclaim_policy     = optional(string, "retain")<br/>    pg_database_name            = optional(string, "")<br/>    create_connection_secret    = optional(bool, true)<br/>    connection_secret_namespace = optional(string, "")<br/>    # spec.extensions of the Database object: extensions the operator creates (or<br/>    # drops) in this database as superuser. Each must ship in the operand image.<br/>    # [] = none, and the key is left out of the spec.<br/>    extensions = optional(list(object({<br/>      name    = string<br/>      ensure  = optional(string, "present") # "present" or "absent"<br/>      version = optional(string)            # null = default_version of the control file, never updated<br/>      schema  = optional(string)            # null = the control file's schema, else the default creation schema<br/>    })), [])<br/>  }))</pre> | `[]` | no |
 | <a name="input_labels"></a> [labels](#input\_labels) | Additional labels to add to all resources | `map(string)` | `{}` | no |
-| <a name="input_recovery"></a> [recovery](#input\_recovery) | Bootstrap the cluster from an existing Barman object store instead of initdb - a DRP restore<br/>or a clone of another cluster. When enabled, spec.bootstrap.recovery plus spec.externalClusters<br/>replace spec.bootstrap.initdb, and var.cluster.bootstrap\_database/bootstrap\_owner are ignored.<br/><br/>Recovery only happens once, when the cluster is first created: changing these values afterwards<br/>does not re-run it, the cluster has to be destroyed and created again.<br/><br/>Leave every target\_* and backup\_id unset to recover to the end of the WAL archive.<br/><br/>The restored cluster keeps the roles, passwords and databases of the source. Combine it with<br/>databases = [] so the module does not create Database objects or reset owner passwords on<br/>restored data. | <pre>object({<br/>    enabled = optional(bool, false)<br/><br/>    # serverName of the source cluster inside the object store - the folder the source<br/>    # archived into, which is the source cluster's own name unless it was overridden.<br/>    source_server_name = optional(string, "")<br/><br/>    # Source object store. The credentials only need read access.<br/>    s3_bucket_name       = optional(string, "")<br/>    s3_endpoint_url      = optional(string, "")<br/>    s3_access_key_id     = optional(string, "")<br/>    s3_secret_access_key = optional(string, "")<br/>    # Use an existing secret (keys ACCESS_KEY_ID / ACCESS_SECRET_KEY) instead of the<br/>    # access keys above, e.g. the backup credentials secret of the source cluster.<br/>    credentials_secret = optional(string, "")<br/><br/>    wal_max_parallel = optional(number, 2)<br/><br/>    # spec.bootstrap.recovery.recoveryTarget - at most one of these<br/>    target_time      = optional(string) # e.g. "2026-11-13 09:30:00+00"<br/>    target_lsn       = optional(string)<br/>    target_name      = optional(string)<br/>    target_xid       = optional(string)<br/>    target_tli       = optional(string) # target timeline: "latest" or a positive integer<br/>    target_immediate = optional(bool)   # stop as soon as a consistent state is reached<br/>    target_exclusive = optional(bool)   # CRD field "exclusive"; false (the CNPG default) is meaningful<br/>    backup_id        = optional(string)<br/>  })</pre> | `{}` | no |
+| <a name="input_recovery"></a> [recovery](#input\_recovery) | Bootstrap the cluster from an existing Barman object store instead of initdb - a DRP restore<br/>or a clone of another cluster. When enabled, spec.bootstrap.recovery plus spec.externalClusters<br/>replace spec.bootstrap.initdb, and var.cluster.bootstrap\_database/bootstrap\_owner are ignored.<br/><br/>Recovery only happens once, when the cluster is first created: changing these values afterwards<br/>does not re-run it, the cluster has to be destroyed and created again. Keep the recovery block<br/>for the lifetime of the restored cluster: CNPG rejects switching spec.bootstrap of an existing<br/>cluster back to initdb, so disabling recovery makes the apply fail.<br/><br/>Leave every target\_* and backup\_id unset to recover to the end of the WAL archive.<br/><br/>The restored cluster keeps the roles, passwords and databases of the source. Combine it with<br/>databases = [] so the module does not create Database objects or reset owner passwords on<br/>restored data. | <pre>object({<br/>    enabled = optional(bool, false)<br/><br/>    # serverName of the source cluster inside the object store - the folder the source<br/>    # archived into, which is the source cluster's own name unless it was overridden.<br/>    source_server_name = optional(string, "")<br/><br/>    # Source object store. The credentials only need read access.<br/>    s3_bucket_name       = optional(string, "")<br/>    s3_endpoint_url      = optional(string, "")<br/>    s3_access_key_id     = optional(string, "")<br/>    s3_secret_access_key = optional(string, "")<br/>    # Use an existing secret (keys ACCESS_KEY_ID / ACCESS_SECRET_KEY) instead of the<br/>    # access keys above, e.g. the backup credentials secret of the source cluster.<br/>    credentials_secret = optional(string, "")<br/><br/>    wal_max_parallel = optional(number, 2)<br/><br/>    # spec.bootstrap.recovery.recoveryTarget - at most one of these<br/>    target_time      = optional(string) # e.g. "2026-11-13 09:30:00+00"<br/>    target_lsn       = optional(string)<br/>    target_name      = optional(string)<br/>    target_xid       = optional(string)<br/>    target_tli       = optional(string) # target timeline: "latest" or a positive integer<br/>    target_immediate = optional(bool)   # stop as soon as a consistent state is reached<br/>    target_exclusive = optional(bool)   # CRD field "exclusive"; false (the CNPG default) is meaningful<br/>    backup_id        = optional(string)<br/>  })</pre> | `{}` | no |
 
 ## Outputs
 
@@ -348,7 +351,7 @@ The `backup` object accepts the following properties:
 | `s3_access_key_id` | S3 access key ID | `""` | When enabled |
 | `s3_secret_access_key` | S3 secret access key | `""` | When enabled |
 | `retention_policy` | Retention policy (e.g., "30d") | `"30d"` | No |
-| `schedule` | Cron schedule | `"0 2 * * *"` | No |
+| `schedule` | 6-field cron schedule (leading seconds) | `"0 0 2 * * *"` | No |
 | `wal_compression` | WAL compression algorithm | `"gzip"` | No |
 | `data_compression` | Data compression algorithm | `"gzip"` | No |
 | `jobs` | Parallel backup jobs | `2` | No |
@@ -420,7 +423,15 @@ fetches the base backup and replays WAL. Use it to rehearse a restore (DRP), to 
 to actually recover one.
 
 Recovery is a one-time bootstrap. CloudNativePG reads it while the cluster is created and never
-again - changing `recovery` afterwards does nothing, the cluster has to be destroyed and recreated.
+again - to restore again, the cluster has to be destroyed and recreated.
+
+**Keep the `recovery` block for as long as the restored cluster exists.** Removing it would switch
+`spec.bootstrap` back to `initdb`, which CloudNativePG rejects on an existing cluster ("Only one
+bootstrap method can be specified at a time"). The failed apply leaves the cluster and its data
+alone; putting the block back makes the plan clean again.
+
+Recovery still reads the object store through CloudNativePG's in-tree Barman Cloud support, also
+for backups taken with the plugin. CloudNativePG 1.32 removes that support.
 
 ```hcl
 module "restore" {
@@ -469,7 +480,8 @@ recovery = {
 
 At most one target may be set - `target_time`, `target_lsn`, `target_name`, `target_xid` or
 `target_immediate = true` (stop as soon as the base backup is consistent). `backup_id` picks the
-base backup to start from and may be combined with a target, as may `target_tli` (the timeline,
+base backup to start from (`.status.backupId` of the `Backup`); it is required with `target_name`,
+`target_xid` and `target_immediate`, and optional otherwise. It may be combined with a target, as may `target_tli` (the timeline,
 `"latest"` or a number). With none of them set, recovery replays to the end of the WAL archive.
 
 `target_immediate = false` is not a target - it is simply left out. `target_exclusive` maps to the
@@ -487,7 +499,7 @@ Things worth knowing:
 - **Same major version.** The operand image must be the same PostgreSQL major as the source.
 - **Credentials.** Read access to the object store is enough.
 - **Watch it come up:** `kubectl get cluster <name> -n <ns> -w`, and the `<name>-full-recovery` job
-  holds the restore log. `kubectl describe cluster` shows the recovery target it used.
+  holds the restore log (CloudNativePG 1.31 and later: an init container of the instance pod). `kubectl describe cluster` shows the recovery target it used.
 - **Clean up a drill cluster** by removing the module block and applying - the PVCs go with it.
 
 See the [CloudNativePG recovery documentation](https://cloudnative-pg.io/documentation/current/recovery/)
@@ -534,6 +546,63 @@ The CloudNative-PG operator reconciles the managed role in the cluster and creat
 - Never commit passwords to version control
 - Use strong passwords (minimum 8 characters enforced by validation)
 - Consider using Kubernetes RBAC to restrict access to password secrets
+
+## Manual Changes to the Cluster
+
+- A field changed with `kubectl` shows up in the next plan, but the apply stops with
+  `There was a field manager conflict` instead of overwriting it. Set the field back to the
+  configured value with `kubectl`, then apply again.
+- **Not detected:** manual changes to `spec.postgresql.parameters`, `spec.resources.limits` and
+  `spec.inheritedMetadata`. CloudNativePG adds its own values there, so the module has to ignore
+  differences. Changes made through the module are applied normally.
+
+## Testing
+
+The module has two test suites (see the [Makefile](Makefile)):
+
+- **Unit tests** ([tests/unit](tests/unit)): `terraform test` / `tofu test` with a mocked
+  Kubernetes provider. They check every input validation and the exact shape of the
+  generated manifests, including that unset options are left out of the spec. No
+  cluster needed; they run in seconds.
+
+  ```bash
+  make test-unit            # TF=terraform or TF=tofu
+  ```
+
+- **Integration tests** ([tests/integration](tests/integration)): Go and
+  [Terratest](https://terratest.gruntwork.io/) against a local
+  [kind](https://kind.sigs.k8s.io/) cluster with CloudNativePG, the Barman Cloud Plugin,
+  cert-manager, the PodMonitor CRD and an S3-compatible object store
+  ([versitygw](https://github.com/versity/versitygw)). Every scenario runs in its own
+  namespace, checks the result in Kubernetes and in PostgreSQL, and requires an empty
+  plan after each apply. The scenarios cover databases and secrets, day-2 changes
+  (parameters, extensions, password rotation, reclaim policies, scaling), every
+  optional Cluster setting being set and removed again, a PostgreSQL minor upgrade, the
+  in-tree → plugin → disabled backup path, a full restore and every kind of recovery target, and an upgrade from the last release
+  that must not change existing objects. They also rotate and revoke S3 keys, enforce the
+  retention policy on backdated backups, and change objects by hand to check for drift.
+
+  ```bash
+  make kind-up              # needs Docker; kubeconfig goes to .kind/kubeconfig
+  make test-integration     # RUN=TestRecovery for one test, KEEP_ON_FAILURE=1 to debug
+  make kind-down
+  ```
+
+  Upgrading the operator under a running cluster affects the whole kind cluster, so that test
+  only runs on request, on a cluster with the older version:
+
+  ```bash
+  CNPG_VERSION=1.30.3 make kind-up
+  make test-integration RUN=TestOperatorUpgrade OPERATOR_UPGRADE_TO=1.31.0
+  ```
+
+  `CNPG_VERSION=1.30.3 make kind-up` installs another operator version. The versions of
+  the test environment are pinned in [tests/versions.sh](tests/versions.sh).
+
+CI ([.github/workflows/tests.yaml](.github/workflows/tests.yaml)) runs the unit tests with
+Terraform and OpenTofu, and the integration tests against the last two CloudNativePG
+minor releases, an operator upgrade between them, and the oldest supported Terraform and
+Kubernetes provider versions.
 
 ## License
 

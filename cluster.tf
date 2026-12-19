@@ -12,11 +12,11 @@ resource "kubernetes_manifest" "cluster" {
   manifest = {
     apiVersion = "postgresql.cnpg.io/v1"
     kind       = "Cluster"
-    metadata = {
+    # labels omitted when empty, see local.manifest_labels
+    metadata = merge({
       name      = var.cluster.name
       namespace = var.cluster.namespace
-      labels    = var.labels
-    }
+    }, local.manifest_labels)
     # spec is merged from fragments so that optional sections are omitted rather than
     # set to null: for an existing object kubernetes_manifest sends an explicit null,
     # which the CNPG CRD rejects ("spec.backup in body must be of type object").
@@ -194,20 +194,18 @@ resource "kubernetes_manifest" "cluster" {
               }
 
               # WAL (Write-Ahead Log) configuration
-              wal = {
-                compression = var.backup.wal_compression
+              wal = merge({
                 # WAL upload parallelism is intentionally limited to 2 to avoid excessive I/O/CPU pressure
                 # and to follow CNPG/Barman recommendations. Data backup parallelism is configured separately
                 # via var.backup.jobs in the "data" block below.
                 maxParallel = 2
-              }
+              }, local.backup_wal_compression)
 
               # Data backup configuration
-              data = {
-                compression         = var.backup.data_compression
+              data = merge({
                 jobs                = var.backup.jobs
                 immediateCheckpoint = false
-              }
+              }, local.backup_data_compression)
             }
 
             # Retention policy

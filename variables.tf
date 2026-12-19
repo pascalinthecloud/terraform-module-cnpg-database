@@ -50,6 +50,22 @@ variable "databases" {
   }
 
   validation {
+    condition     = length(var.databases) == length(distinct([for db in var.databases : db.name]))
+    error_message = "All database names in var.databases must be unique."
+  }
+
+  # One managed role per owner, with the password of the owner's first database.
+  # A second database of the same owner with another password would get a
+  # connection secret whose password does not work.
+  validation {
+    condition = alltrue([
+      for owner in distinct([for db in var.databases : db.owner]) :
+      length(distinct([for db in var.databases : db.password if db.owner == owner])) == 1
+    ])
+    error_message = "All databases of the same owner must use the same password: the owner is one PostgreSQL role with one password."
+  }
+
+  validation {
     condition = alltrue([
       for db in var.databases :
       contains(["delete", "retain"], db.database_reclaim_policy)
@@ -165,14 +181,14 @@ variable "backup" {
     s3_access_key_id        = optional(string, "")
     s3_secret_access_key    = optional(string, "")
     retention_policy        = optional(string, "30d")
-    schedule                = optional(string, "0 2 * * *")
+    schedule                = optional(string, "0 0 2 * * *") # 6-field cron, leading seconds: daily at 02:00 UTC
     wal_compression         = optional(string, "gzip")
     data_compression        = optional(string, "gzip")
     jobs                    = optional(number, 2)
     target                  = optional(string, "prefer-standby")
     create_scheduled_backup = optional(bool, true)
     immediate               = optional(bool, false)
-    # "barmanObjectStore" = in-tree Barman Cloud (deprecated in CNPG 1.26, removed in 1.31)
+    # "barmanObjectStore" = in-tree Barman Cloud (deprecated in CNPG 1.26, removed in 1.32)
     # "plugin"            = Barman Cloud Plugin (barman-cloud.cloudnative-pg.io), which must be installed
     method = optional(string, "barmanObjectStore")
   })
@@ -226,7 +242,9 @@ variable "recovery" {
     replace spec.bootstrap.initdb, and var.cluster.bootstrap_database/bootstrap_owner are ignored.
 
     Recovery only happens once, when the cluster is first created: changing these values afterwards
-    does not re-run it, the cluster has to be destroyed and created again.
+    does not re-run it, the cluster has to be destroyed and created again. Keep the recovery block
+    for the lifetime of the restored cluster: CNPG rejects switching spec.bootstrap of an existing
+    cluster back to initdb, so disabling recovery makes the apply fail.
 
     Leave every target_* and backup_id unset to recover to the end of the WAL archive.
 
@@ -293,6 +311,14 @@ variable "recovery" {
       var.recovery.target_immediate == true ? "targetImmediate" : null,
     ])) <= 1
     error_message = "Set at most one recovery target (target_time, target_lsn, target_name, target_xid, target_immediate). Leave all unset to recover to the end of the WAL archive."
+  }
+
+  # CNPG can pick the base backup itself only for target_time and target_lsn.
+  validation {
+    condition = !var.recovery.enabled || var.recovery.backup_id != null || (
+      var.recovery.target_name == null && var.recovery.target_xid == null && var.recovery.target_immediate != true
+    )
+    error_message = "target_name, target_xid and target_immediate need backup_id: CNPG cannot choose the base backup for them."
   }
 
   validation {

@@ -75,11 +75,11 @@ resource "kubernetes_manifest" "scheduled_backup" {
   manifest = {
     apiVersion = "postgresql.cnpg.io/v1"
     kind       = "ScheduledBackup"
-    metadata = {
+    # labels omitted when empty, see local.manifest_labels
+    metadata = merge({
       name      = "${var.cluster.name}-scheduled"
       namespace = var.cluster.namespace
-      labels    = var.labels
-    }
+    }, local.manifest_labels)
     spec = merge({
       # Cron schedule for backups
       schedule = var.backup.schedule
@@ -120,11 +120,11 @@ resource "kubernetes_manifest" "object_store" {
   manifest = {
     apiVersion = "barmancloud.cnpg.io/v1"
     kind       = "ObjectStore"
-    metadata = {
+    # labels omitted when empty, see local.manifest_labels
+    metadata = merge({
       name      = local.object_store_name
       namespace = var.cluster.namespace
-      labels    = var.labels
-    }
+    }, local.manifest_labels)
     spec = {
       retentionPolicy = var.backup.retention_policy
       configuration = {
@@ -142,16 +142,14 @@ resource "kubernetes_manifest" "object_store" {
           }
         }
 
-        wal = {
-          compression = var.backup.wal_compression
+        wal = merge({
           maxParallel = 2
-        }
+        }, local.backup_wal_compression)
 
-        data = {
-          compression         = var.backup.data_compression
+        data = merge({
           jobs                = var.backup.jobs
           immediateCheckpoint = false
-        }
+        }, local.backup_data_compression)
       }
     }
   }

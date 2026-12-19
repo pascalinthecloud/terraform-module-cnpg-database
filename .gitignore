@@ -26,3 +26,6 @@ terraform.rc
 
 # Ignore lock file (uncomment if you want to commit it)
 .terraform.lock.hcl
+
+# Integration test environment (kind kubeconfig, downloaded tools)
+.kind/
