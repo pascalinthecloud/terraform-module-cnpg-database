@@ -436,6 +436,23 @@ func waitDatabaseApplied(t *testing.T, ns, name string) {
 	})
 }
 
+// runPod runs a command in a one-off pod and returns its output. Not `kubectl run
+// -i --rm`: that loses the output when the pod ends before kubectl attaches.
+func runPod(t *testing.T, ns, image string, command ...string) string {
+	t.Helper()
+	pod := uniqueName("client")
+	args := append([]string{"-n", ns, "run", pod, "--restart=Never", "--image=" + image, "--command", "--"}, command...)
+	mustKubectl(t, args...)
+	defer func() { _, _ = kubectl("-n", ns, "delete", "pod", pod, "--wait=false") }()
+	eventually(t, 3*time.Minute, "pod "+pod+" finished", func() (bool, string) {
+		phase := get(ns, "pod", pod, "{.status.phase}")
+		return phase == "Succeeded" || phase == "Failed", "phase=" + phase
+	})
+	out := mustKubectl(t, "-n", ns, "logs", pod)
+	require.Equal(t, "Succeeded", get(ns, "pod", pod, "{.status.phase}"), "pod %s failed:\n%s", pod, out)
+	return out
+}
+
 // secretValue returns a decoded key of a Secret.
 func secretValue(t *testing.T, ns, name, key string) string {
 	t.Helper()

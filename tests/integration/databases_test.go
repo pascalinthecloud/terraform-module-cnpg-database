@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestDatabasesAndSecrets: several databases on one cluster, a shared owner, a
@@ -70,10 +69,8 @@ func TestDatabasesAndSecrets(t *testing.T) {
 	t.Run("connection URI works from a client pod", func(t *testing.T) {
 		// Through the -rw service, the way an application connects.
 		uri := secretValue(t, ns, "app-two-db-connection", "uri")
-		out, err := kubectl("-n", ns, "run", "client", "--rm", "-i", "--restart=Never", "--quiet",
-			"--image="+get(ns, clusterKind, name, "{.status.image}"), "--command", "--",
+		out := runPod(t, ns, get(ns, clusterKind, name, "{.status.image}"),
 			"psql", uri, "-XtAc", "select current_database() || ':' || current_user")
-		require.NoError(t, err)
 		assert.Contains(t, out, "custom_two:shared_user")
 	})
 
