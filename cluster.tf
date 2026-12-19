@@ -45,21 +45,33 @@ resource "kubernetes_manifest" "cluster" {
 
       # PostgreSQL configuration
       postgresql = {
-        parameters = {
-          max_connections              = var.cluster.postgresql_max_connections
-          shared_buffers               = var.cluster.postgresql_shared_buffers
-          effective_cache_size         = var.cluster.postgresql_effective_cache_size
-          maintenance_work_mem         = var.cluster.postgresql_maintenance_work_mem
-          checkpoint_completion_target = var.cluster.postgresql_checkpoint_completion_target
-          wal_buffers                  = var.cluster.postgresql_wal_buffers
-          default_statistics_target    = var.cluster.postgresql_default_statistics_target
-          random_page_cost             = var.cluster.postgresql_random_page_cost
-          effective_io_concurrency     = var.cluster.postgresql_effective_io_concurrency
-          work_mem                     = var.cluster.postgresql_work_mem
-          min_wal_size                 = var.cluster.postgresql_min_wal_size
-          max_wal_size                 = var.cluster.postgresql_max_wal_size
-          max_slot_wal_keep_size       = var.cluster.postgresql_max_slot_wal_keep_size
-        }
+        parameters = merge(
+          {
+            max_connections              = var.cluster.postgresql_max_connections
+            shared_buffers               = var.cluster.postgresql_shared_buffers
+            effective_cache_size         = var.cluster.postgresql_effective_cache_size
+            maintenance_work_mem         = var.cluster.postgresql_maintenance_work_mem
+            checkpoint_completion_target = var.cluster.postgresql_checkpoint_completion_target
+            wal_buffers                  = var.cluster.postgresql_wal_buffers
+            default_statistics_target    = var.cluster.postgresql_default_statistics_target
+            random_page_cost             = var.cluster.postgresql_random_page_cost
+            effective_io_concurrency     = var.cluster.postgresql_effective_io_concurrency
+            work_mem                     = var.cluster.postgresql_work_mem
+            min_wal_size                 = var.cluster.postgresql_min_wal_size
+            max_wal_size                 = var.cluster.postgresql_max_wal_size
+            max_slot_wal_keep_size       = var.cluster.postgresql_max_slot_wal_keep_size
+          },
+          # wal_sender_timeout / wal_receiver_timeout: omitted unless set, so CNPG keeps
+          # its 5s default. A 5s sender timeout drops a standby whose disk stalls briefly
+          # under a heavy WAL burst; it then falls back to the (slow) archive and its slot
+          # holds WAL on the primary. With asynchronous replication a longer value never delays
+          # commits. With synchronous replication, commits can wait up to this long
+          # for a hung synchronous standby.
+          # The receiver timeout does not help there, and raising it can delay failover:
+          # CNPG promotes a standby only once all WAL receivers have stopped.
+          var.cluster.postgresql_wal_sender_timeout != null ? { wal_sender_timeout = var.cluster.postgresql_wal_sender_timeout } : {},
+          var.cluster.postgresql_wal_receiver_timeout != null ? { wal_receiver_timeout = var.cluster.postgresql_wal_receiver_timeout } : {},
+        )
       }
 
       # Monitoring

@@ -114,6 +114,8 @@ variable "cluster" {
     postgresql_min_wal_size                 = optional(string, "512MB")
     postgresql_max_wal_size                 = optional(string, "2GB")
     postgresql_max_slot_wal_keep_size       = optional(string, "10GB") # Cap WAL kept for an inactive replication slot; -1 (unlimited) lets a down replica fill the primary and halt it
+    postgresql_wal_sender_timeout           = optional(string)         # wal_sender_timeout: primary drops a standby connection that sends no reply for this long; null = CNPG default (5s). Reload only, no restart
+    postgresql_wal_receiver_timeout         = optional(string)         # wal_receiver_timeout: standby drops a primary connection that sends nothing for this long; null = CNPG default (5s). Raising it can delay failover: CNPG waits for all WAL receivers to stop. Reload only, no restart
     bootstrap_database                      = optional(string, "postgres")
     bootstrap_owner                         = optional(string, "postgres")
     enable_pod_monitor                      = optional(bool, true)
