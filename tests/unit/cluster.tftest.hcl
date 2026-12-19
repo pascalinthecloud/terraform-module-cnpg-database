@@ -123,6 +123,39 @@ run "optional_settings_set" {
   }
 }
 
+# The "defaults" run above pins the full parameter map, so it also covers that
+# both timeouts are left out when unset.
+run "wal_timeouts_set" {
+  command = plan
+  variables {
+    cluster = {
+      name                            = "unit"
+      namespace                       = "unit"
+      postgresql_wal_sender_timeout   = "30s"
+      postgresql_wal_receiver_timeout = "45s"
+    }
+  }
+  assert {
+    condition     = kubernetes_manifest.cluster.manifest.spec.postgresql.parameters.wal_sender_timeout == "30s" && kubernetes_manifest.cluster.manifest.spec.postgresql.parameters.wal_receiver_timeout == "45s"
+    error_message = "WAL timeouts not passed to spec.postgresql.parameters."
+  }
+  assert {
+    condition     = kubernetes_manifest.cluster.manifest.spec.postgresql.parameters.max_connections == "100"
+    error_message = "Setting the WAL timeouts must keep the other parameters."
+  }
+}
+
+run "wal_timeouts_independent" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", postgresql_wal_sender_timeout = "30s" }
+  }
+  assert {
+    condition     = kubernetes_manifest.cluster.manifest.spec.postgresql.parameters.wal_sender_timeout == "30s" && !contains(keys(kubernetes_manifest.cluster.manifest.spec.postgresql.parameters), "wal_receiver_timeout")
+    error_message = "Setting only one timeout must leave the other one out."
+  }
+}
+
 run "inherited_labels_only" {
   command = plan
   variables {
