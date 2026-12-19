@@ -64,6 +64,27 @@ run "extension_names_unique" {
   expect_failures = [var.databases]
 }
 
+run "shared_owner_needs_one_password" {
+  command = plan
+  variables {
+    databases = [
+      { name = "app-a", owner = "shared_user", password = "password123" },
+      { name = "app-b", owner = "shared_user", password = "password456" },
+    ]
+  }
+  expect_failures = [var.databases]
+}
+
+run "shared_owner_same_password_is_valid" {
+  command = plan
+  variables {
+    databases = [
+      { name = "app-a", owner = "shared_user", password = "password123" },
+      { name = "app-b", owner = "shared_user", password = "password123" },
+    ]
+  }
+}
+
 run "empty_database_list_is_valid" {
   command = plan
   variables {

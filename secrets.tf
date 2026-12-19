@@ -33,6 +33,9 @@ resource "kubernetes_secret_v1" "connection" {
     database = each.value.pg_database_name != null && each.value.pg_database_name != "" ? each.value.pg_database_name : replace(each.value.name, "-", "_")
     username = each.value.owner
     password = each.value.password
-    uri      = "postgresql://${each.value.owner}:${each.value.password}@${var.cluster.name}-rw.${var.cluster.namespace}.svc.cluster.local:5432/${each.value.pg_database_name != null && each.value.pg_database_name != "" ? each.value.pg_database_name : replace(each.value.name, "-", "_")}"
+    # The password is percent-encoded: '@', ':', '/', '#', '?' or '%' in it would
+    # otherwise break the URI. urlencode() writes a space as '+', which libpq reads
+    # as a literal plus, so spaces become %20 (a real '+' is already %2B by then).
+    uri = "postgresql://${each.value.owner}:${replace(urlencode(each.value.password), "+", "%20")}@${var.cluster.name}-rw.${var.cluster.namespace}.svc.cluster.local:5432/${each.value.pg_database_name != null && each.value.pg_database_name != "" ? each.value.pg_database_name : replace(each.value.name, "-", "_")}"
   }
 }

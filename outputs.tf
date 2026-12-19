@@ -33,7 +33,7 @@ output "connection_port" {
 
 output "connection_uris" {
   description = "Full PostgreSQL connection URIs for each database"
-  value       = [for db in var.databases : "postgresql://${db.owner}:${db.password}@${var.cluster.name}-rw.${var.cluster.namespace}.svc.cluster.local:5432/${db.pg_database_name != null && db.pg_database_name != "" ? db.pg_database_name : replace(db.name, "-", "_")}"]
+  value       = [for db in var.databases : "postgresql://${db.owner}:${replace(urlencode(db.password), "+", "%20")}@${var.cluster.name}-rw.${var.cluster.namespace}.svc.cluster.local:5432/${db.pg_database_name != null && db.pg_database_name != "" ? db.pg_database_name : replace(db.name, "-", "_")}"]
   sensitive   = true
 }
 

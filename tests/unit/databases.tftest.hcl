@@ -117,3 +117,33 @@ run "extensions" {
     error_message = "Extensions must default ensure to present and leave unset version/schema out."
   }
 }
+
+run "uri_encodes_special_password" {
+  command = plan
+  variables {
+    databases = [{ name = "app", owner = "app_user", password = "p@ss:w/rd #1+%?" }]
+  }
+  assert {
+    condition     = nonsensitive(kubernetes_secret_v1.connection["app"].data.uri) == "postgresql://app_user:p%40ss%3Aw%2Frd%20%231%2B%25%3F@unit-rw.unit.svc.cluster.local:5432/app"
+    error_message = "The password must be percent-encoded in the URI (space as %20, not +)."
+  }
+  assert {
+    condition     = nonsensitive(kubernetes_secret_v1.connection["app"].data.password) == "p@ss:w/rd #1+%?"
+    error_message = "The password key must stay raw."
+  }
+  assert {
+    condition     = nonsensitive(output.connection_uris[0]) == nonsensitive(kubernetes_secret_v1.connection["app"].data.uri)
+    error_message = "connection_uris output must match the secret."
+  }
+}
+
+run "uri_plain_password_unchanged" {
+  command = plan
+  variables {
+    databases = [{ name = "app", owner = "app_user", password = "Plain-Pass_1.2~x" }]
+  }
+  assert {
+    condition     = nonsensitive(kubernetes_secret_v1.connection["app"].data.uri) == "postgresql://app_user:Plain-Pass_1.2~x@unit-rw.unit.svc.cluster.local:5432/app"
+    error_message = "Unreserved characters must not be encoded, so existing URIs do not change."
+  }
+}

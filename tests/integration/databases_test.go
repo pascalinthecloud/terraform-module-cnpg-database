@@ -10,6 +10,9 @@ import (
 // TestDatabasesAndSecrets: several databases on one cluster, a shared owner, a
 // custom PostgreSQL name, a connection secret in another namespace and one without.
 // Applications must be able to log in with the credentials the module hands out.
+// A password with every character that has a meaning in a URI.
+const oddPassword = "p@ss:w/rd #1+%?&="
+
 func TestDatabasesAndSecrets(t *testing.T) {
 	t.Parallel()
 	ns := newNamespace(t, "dbs")
@@ -21,7 +24,7 @@ func TestDatabasesAndSecrets(t *testing.T) {
 		"cluster": baseCluster(name, ns, nil),
 		"labels":  map[string]string{"app": "integration", "suite": "databases"},
 		"databases": []any{
-			db("app-one", "app_one_user", "password-one", nil),
+			db("app-one", "app_one_user", oddPassword, nil),
 			db("app-two", "shared_user", "password-two", map[string]any{"pg_database_name": "custom_two"}),
 			db("app-three", "shared_user", "password-two", map[string]any{"connection_secret_namespace": appsNs}),
 			db("app-four", "app_four_user", "password-four", map[string]any{"create_connection_secret": false}),
@@ -47,7 +50,7 @@ func TestDatabasesAndSecrets(t *testing.T) {
 	})
 
 	t.Run("owners can log in with their passwords", func(t *testing.T) {
-		eventuallyLogin(t, ns, name, "app_one_user", "password-one", "app_one")
+		eventuallyLogin(t, ns, name, "app_one_user", oddPassword, "app_one")
 		eventuallyLogin(t, ns, name, "shared_user", "password-two", "custom_two")
 		eventuallyLogin(t, ns, name, "shared_user", "password-two", "app_three")
 		eventuallyLogin(t, ns, name, "app_four_user", "password-four", "app_four")
@@ -72,6 +75,12 @@ func TestDatabasesAndSecrets(t *testing.T) {
 		out := runPod(t, ns, get(t, ns, clusterKind, name, "{.status.image}"),
 			"psql", uri, "-XtAc", "select current_database() || ':' || current_user")
 		assert.Contains(t, out, "custom_two:shared_user")
+
+		// The percent-encoded password in the URI must still log in.
+		uri = secretValue(t, ns, "app-one-db-connection", "uri")
+		out = runPod(t, ns, get(t, ns, clusterKind, name, "{.status.image}"),
+			"psql", uri, "-XtAc", "select current_user")
+		assert.Contains(t, out, "app_one_user")
 	})
 
 	t.Run("labels on the module's objects", func(t *testing.T) {

@@ -49,6 +49,17 @@ variable "databases" {
     error_message = "Each database.password must be at least 8 characters long."
   }
 
+  # One managed role per owner, with the password of the owner's first database.
+  # A second database of the same owner with another password would get a
+  # connection secret whose password does not work.
+  validation {
+    condition = alltrue([
+      for owner in distinct([for db in var.databases : db.owner]) :
+      length(distinct([for db in var.databases : db.password if db.owner == owner])) == 1
+    ])
+    error_message = "All databases of the same owner must use the same password: the owner is one PostgreSQL role with one password."
+  }
+
   validation {
     condition = alltrue([
       for db in var.databases :
