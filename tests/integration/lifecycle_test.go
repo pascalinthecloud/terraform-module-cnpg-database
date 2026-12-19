@@ -71,11 +71,11 @@ func TestLifecycleChanges(t *testing.T) {
 
 	t.Run("inherited metadata on pods", func(t *testing.T) {
 		eventually(t, 5*time.Minute, "inherited label on the primary pod", func() (bool, string) {
-			v := get(ns, "pod", primaryPod(t, ns, name), "{.metadata.labels.team}")
+			v := get(t, ns, "pod", primaryPod(t, ns, name), "{.metadata.labels.team}")
 			return v == "data", "team=" + v
 		})
-		assert.Equal(t, "data-team", get(ns, "pod", primaryPod(t, ns, name), `{.metadata.annotations.example\.com/owner}`))
-		assert.Equal(t, "two", get(ns, clusterKind, name, "{.metadata.labels.stage}"))
+		assert.Equal(t, "data-team", get(t, ns, "pod", primaryPod(t, ns, name), `{.metadata.annotations.example\.com/owner}`))
+		assert.Equal(t, "two", get(t, ns, clusterKind, name, "{.metadata.labels.stage}"))
 	})
 
 	// --- 3. password rotation, extension dropped ------------------------------
@@ -112,8 +112,8 @@ func TestLifecycleChanges(t *testing.T) {
 		eventuallySQL(t, ns, name, "postgres", "select count(*) from pg_database where datname = 'ext'", "0")
 		assert.Equal(t, "1", mustPsql(t, ns, name, "postgres", "select count(*) from pg_database where datname = 'kept'"),
 			"database_reclaim_policy = retain must keep the PostgreSQL database")
-		assert.False(t, exists(ns, "secret", "ext-db-connection"))
-		assert.False(t, exists(ns, "databases.postgresql.cnpg.io", "kept"))
+		assert.False(t, exists(t, ns, "secret", "ext-db-connection"))
+		assert.False(t, exists(t, ns, "databases.postgresql.cnpg.io", "kept"))
 	})
 
 	// --- 5. scale out ---------------------------------------------------------
@@ -131,7 +131,7 @@ func TestLifecycleChanges(t *testing.T) {
 	t.Run("scaled out with streaming replica", func(t *testing.T) {
 		waitHealthy(t, ns, name, 2)
 		eventuallySQL(t, ns, name, "postgres", "select count(*) from pg_stat_replication where state = 'streaming'", "1")
-		require.Equal(t, "2", get(ns, clusterKind, name, "{.status.instances}"))
+		require.Equal(t, "2", get(t, ns, clusterKind, name, "{.status.instances}"))
 	})
 
 	// --- 6. back to defaults: every optional key is removed again -------------
@@ -144,6 +144,6 @@ func TestLifecycleChanges(t *testing.T) {
 		eventuallySQL(t, ns, name, "postgres", "show work_mem", "2621kB")
 		eventuallySQL(t, ns, name, "postgres", "show max_connections", "100")
 		waitHealthy(t, ns, name, 2)
-		assert.Equal(t, "", get(ns, clusterKind, name, "{.spec.inheritedMetadata}"))
+		assert.Equal(t, "", get(t, ns, clusterKind, name, "{.spec.inheritedMetadata}"))
 	})
 }

@@ -268,18 +268,34 @@ func mustKubectl(t *testing.T, args ...string) string {
 	return out
 }
 
-// get returns a jsonpath of an object, "" if it is not found.
-func get(ns, kind, name, jsonpath string) string {
-	out, err := kubectl("-n", ns, "get", kind, name, "-o", "jsonpath="+jsonpath, "--ignore-not-found")
-	if err != nil {
-		return ""
+// kubectlRetry runs kubectl, retrying a few times on errors (a busy API server),
+// and fails the test if it keeps failing. Callers must never read a failed call
+// as "not found": with --ignore-not-found, only an empty result means absent.
+func kubectlRetry(t *testing.T, args ...string) string {
+	t.Helper()
+	var err error
+	var out string
+	for attempt := 0; attempt < 4; attempt++ {
+		if out, err = kubectl(args...); err == nil {
+			return out
+		}
+		time.Sleep(3 * time.Second)
 	}
-	return out
+	t.Fatalf("kubectl keeps failing: %v", err)
+	return ""
 }
 
-func exists(ns, kind, name string) bool {
-	out, err := kubectl("-n", ns, "get", kind, name, "-o", "name", "--ignore-not-found")
-	return err == nil && out != ""
+// get returns a jsonpath of an object, "" if the object is not found or the path
+// is empty. A failing kubectl fails the test.
+func get(t *testing.T, ns, kind, name, jsonpath string) string {
+	t.Helper()
+	return kubectlRetry(t, "-n", ns, "get", kind, name, "-o", "jsonpath="+jsonpath, "--ignore-not-found")
+}
+
+// exists reports whether an object exists. A failing kubectl fails the test.
+func exists(t *testing.T, ns, kind, name string) bool {
+	t.Helper()
+	return kubectlRetry(t, "-n", ns, "get", kind, name, "-o", "name", "--ignore-not-found") != ""
 }
 
 func sanitize(s string) string {
@@ -366,8 +382,8 @@ const clusterKind = "clusters.postgresql.cnpg.io"
 func waitHealthy(t *testing.T, ns, name string, instances int) {
 	t.Helper()
 	eventually(t, 12*time.Minute, fmt.Sprintf("cluster %s/%s healthy with %d instances", ns, name, instances), func() (bool, string) {
-		phase := get(ns, clusterKind, name, "{.status.phase}")
-		ready := get(ns, clusterKind, name, "{.status.readyInstances}")
+		phase := get(t, ns, clusterKind, name, "{.status.phase}")
+		ready := get(t, ns, clusterKind, name, "{.status.readyInstances}")
 		return phase == "Cluster in healthy state" && ready == fmt.Sprint(instances),
 			fmt.Sprintf("phase=%q readyInstances=%q", phase, ready)
 	})
@@ -375,7 +391,7 @@ func waitHealthy(t *testing.T, ns, name string, instances int) {
 
 func primaryPod(t *testing.T, ns, cluster string) string {
 	t.Helper()
-	pod := get(ns, clusterKind, cluster, "{.status.currentPrimary}")
+	pod := get(t, ns, clusterKind, cluster, "{.status.currentPrimary}")
 	require.NotEmpty(t, pod, "cluster %s/%s has no current primary", ns, cluster)
 	return pod
 }
@@ -431,8 +447,8 @@ func eventuallySQL(t *testing.T, ns, cluster, db, sql, want string) {
 func waitDatabaseApplied(t *testing.T, ns, name string) {
 	t.Helper()
 	eventually(t, 5*time.Minute, "Database "+name+" applied", func() (bool, string) {
-		applied := get(ns, "databases.postgresql.cnpg.io", name, "{.status.applied}")
-		return applied == "true", fmt.Sprintf("applied=%q message=%q", applied, get(ns, "databases.postgresql.cnpg.io", name, "{.status.message}"))
+		applied := get(t, ns, "databases.postgresql.cnpg.io", name, "{.status.applied}")
+		return applied == "true", fmt.Sprintf("applied=%q message=%q", applied, get(t, ns, "databases.postgresql.cnpg.io", name, "{.status.message}"))
 	})
 }
 
@@ -445,11 +461,11 @@ func runPod(t *testing.T, ns, image string, command ...string) string {
 	mustKubectl(t, args...)
 	defer func() { _, _ = kubectl("-n", ns, "delete", "pod", pod, "--wait=false") }()
 	eventually(t, 3*time.Minute, "pod "+pod+" finished", func() (bool, string) {
-		phase := get(ns, "pod", pod, "{.status.phase}")
+		phase := get(t, ns, "pod", pod, "{.status.phase}")
 		return phase == "Succeeded" || phase == "Failed", "phase=" + phase
 	})
 	out := mustKubectl(t, "-n", ns, "logs", pod)
-	require.Equal(t, "Succeeded", get(ns, "pod", pod, "{.status.phase}"), "pod %s failed:\n%s", pod, out)
+	require.Equal(t, "Succeeded", get(t, ns, "pod", pod, "{.status.phase}"), "pod %s failed:\n%s", pod, out)
 	return out
 }
 
@@ -466,12 +482,13 @@ func switchWAL(t *testing.T, ns, cluster string) {
 	t.Helper()
 	wal := mustPsql(t, ns, cluster, "postgres", "select pg_walfile_name(pg_switch_wal())")
 	eventually(t, 5*time.Minute, "WAL "+wal+" archived", func() (bool, string) {
-		out, err := psql(t, ns, cluster, "postgres", "select coalesce(last_archived_wal, '') || ' ' || failed_count || ' ' || coalesce(last_failed_wal, '') from pg_stat_archiver")
+		// last_archived_wal alone: NULL (nothing archived yet) comes back as "".
+		last, err := psql(t, ns, cluster, "postgres", "select coalesce(last_archived_wal, '') from pg_stat_archiver")
 		if err != nil {
 			return false, err.Error()
 		}
-		f := strings.Fields(out)
-		return len(f) > 0 && f[0] >= wal, out
+		failed, _ := psql(t, ns, cluster, "postgres", "select failed_count || ' ' || coalesce(last_failed_wal, '-') from pg_stat_archiver")
+		return last != "" && last >= wal, fmt.Sprintf("last_archived_wal=%q failed_count/last_failed_wal=%q", last, failed)
 	})
 }
 
@@ -491,9 +508,9 @@ func backup(t *testing.T, ns, cluster, method string) string {
 func waitBackupCompleted(t *testing.T, ns, name string) {
 	t.Helper()
 	eventually(t, 10*time.Minute, "Backup "+name+" completed", func() (bool, string) {
-		phase := get(ns, "backups.postgresql.cnpg.io", name, "{.status.phase}")
+		phase := get(t, ns, "backups.postgresql.cnpg.io", name, "{.status.phase}")
 		if phase == "failed" {
-			t.Fatalf("backup %s failed: %s", name, get(ns, "backups.postgresql.cnpg.io", name, "{.status.error}"))
+			t.Fatalf("backup %s failed: %s", name, get(t, ns, "backups.postgresql.cnpg.io", name, "{.status.error}"))
 		}
 		return phase == "completed", "phase=" + phase
 	})

@@ -28,7 +28,7 @@ func TestRecovery(t *testing.T) {
 	waitHealthy(t, srcNs, src, 1)
 	waitDatabaseApplied(t, srcNs, "app")
 	eventually(t, 10*time.Minute, "plugin sidecar on the source primary", func() (bool, string) {
-		ok := get(srcNs, clusterKind, src, `{.status.conditions[?(@.type=="ContinuousArchiving")].status}`)
+		ok := get(t, srcNs, clusterKind, src, `{.status.conditions[?(@.type=="ContinuousArchiving")].status}`)
 		return ok == "True", "ContinuousArchiving=" + ok
 	})
 
@@ -66,7 +66,7 @@ func TestRecovery(t *testing.T) {
 
 		assert.Equal(t, "after-backup,after-target,before-backup",
 			mustPsql(t, restoreNs, dst, "app", "select string_agg(label, ',' order by label) from marks"))
-		assert.True(t, exists(restoreNs, "secret", dst+"-recovery-credentials"))
+		assert.True(t, exists(t, restoreNs, "secret", dst+"-recovery-credentials"))
 		// Roles and passwords come with the data.
 		eventuallyLogin(t, restoreNs, dst, "app_user", "password-app", "app")
 		// The restored cluster archives on its own.
@@ -94,7 +94,7 @@ func TestRecovery(t *testing.T) {
 		assert.Equal(t, "after-backup,before-backup",
 			mustPsql(t, srcNs, dst, "app", "select string_agg(label, ',' order by label) from marks"),
 			"restore to %s must stop before 'after-target'", target)
-		assert.False(t, exists(srcNs, "secret", dst+"-recovery-credentials"), "credentials_secret must be reused")
-		require.Equal(t, "", get(srcNs, clusterKind, dst, "{.spec.bootstrap.initdb}"))
+		assert.False(t, exists(t, srcNs, "secret", dst+"-recovery-credentials"), "credentials_secret must be reused")
+		require.Equal(t, "", get(t, srcNs, clusterKind, dst, "{.spec.bootstrap.initdb}"))
 	})
 }

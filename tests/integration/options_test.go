@@ -44,11 +44,11 @@ func TestClusterOptions(t *testing.T) {
 	waitHealthy(t, ns, name, 2)
 
 	t.Run("cluster spec", func(t *testing.T) {
-		assert.Equal(t, "60", get(ns, clusterKind, name, "{.spec.switchoverDelay}"))
-		assert.Equal(t, "cnpg-test-high", get(ns, clusterKind, name, "{.spec.priorityClassName}"))
-		assert.Equal(t, "topology.kubernetes.io/zone", get(ns, clusterKind, name, "{.spec.affinity.topologyKey}"))
-		assert.Equal(t, "required", get(ns, clusterKind, name, "{.spec.affinity.podAntiAffinityType}"))
-		assert.Equal(t, "false", get(ns, clusterKind, name, "{.spec.monitoring.enablePodMonitor}"))
+		assert.Equal(t, "60", get(t, ns, clusterKind, name, "{.spec.switchoverDelay}"))
+		assert.Equal(t, "cnpg-test-high", get(t, ns, clusterKind, name, "{.spec.priorityClassName}"))
+		assert.Equal(t, "topology.kubernetes.io/zone", get(t, ns, clusterKind, name, "{.spec.affinity.topologyKey}"))
+		assert.Equal(t, "required", get(t, ns, clusterKind, name, "{.spec.affinity.podAntiAffinityType}"))
+		assert.Equal(t, "false", get(t, ns, clusterKind, name, "{.spec.monitoring.enablePodMonitor}"))
 	})
 
 	t.Run("instance pods", func(t *testing.T) {
@@ -57,31 +57,31 @@ func TestClusterOptions(t *testing.T) {
 		require.Len(t, pods, 2)
 		zones := map[string]bool{}
 		for _, p := range pods {
-			assert.Equal(t, "cnpg-test-high", get(ns, "pod", p, "{.spec.priorityClassName}"), p)
-			assert.Equal(t, "512Mi", get(ns, "pod", p, `{.spec.containers[?(@.name=="postgres")].resources.limits.memory}`), p)
-			node := get(ns, "pod", p, "{.spec.nodeName}")
-			zones[get("", "node", node, `{.metadata.labels.topology\.kubernetes\.io/zone}`)] = true
+			assert.Equal(t, "cnpg-test-high", get(t, ns, "pod", p, "{.spec.priorityClassName}"), p)
+			assert.Equal(t, "512Mi", get(t, ns, "pod", p, `{.spec.containers[?(@.name=="postgres")].resources.limits.memory}`), p)
+			node := get(t, ns, "pod", p, "{.spec.nodeName}")
+			zones[get(t, "", "node", node, `{.metadata.labels.topology\.kubernetes\.io/zone}`)] = true
 		}
 		assert.Len(t, zones, 2, "required zone anti-affinity must put the instances in different zones: %v", zones)
 	})
 
 	t.Run("custom PodMonitor", func(t *testing.T) {
-		assert.Equal(t, "prometheus", get(ns, "podmonitors.monitoring.coreos.com", name, "{.metadata.labels.release}"))
-		assert.Equal(t, "options", get(ns, "podmonitors.monitoring.coreos.com", name, "{.metadata.labels.app}"))
-		assert.Equal(t, name, get(ns, "podmonitors.monitoring.coreos.com", name, `{.spec.selector.matchLabels.cnpg\.io/cluster}`))
+		assert.Equal(t, "prometheus", get(t, ns, "podmonitors.monitoring.coreos.com", name, "{.metadata.labels.release}"))
+		assert.Equal(t, "options", get(t, ns, "podmonitors.monitoring.coreos.com", name, "{.metadata.labels.app}"))
+		assert.Equal(t, name, get(t, ns, "podmonitors.monitoring.coreos.com", name, `{.spec.selector.matchLabels.cnpg\.io/cluster}`))
 	})
 
 	// --- 2. image_name pinned to the image the cluster already runs -----------
-	image := get(ns, clusterKind, name, "{.status.image}")
+	image := get(t, ns, clusterKind, name, "{.status.image}")
 	require.NotEmpty(t, image)
 	full["image_name"] = image
 	s.apply(vars)
 
 	t.Run("image_name pinned without a rollout", func(t *testing.T) {
-		assert.Equal(t, image, get(ns, clusterKind, name, "{.spec.imageName}"))
+		assert.Equal(t, image, get(t, ns, clusterKind, name, "{.spec.imageName}"))
 		time.Sleep(10 * time.Second)
 		waitHealthy(t, ns, name, 2)
-		assert.Equal(t, image, get(ns, clusterKind, name, "{.status.image}"))
+		assert.Equal(t, image, get(t, ns, clusterKind, name, "{.status.image}"))
 	})
 
 	// --- 3. failover keeps the configuration ----------------------------------
@@ -98,7 +98,7 @@ func TestClusterOptions(t *testing.T) {
 		mustKubectl(t, "-n", ns, "patch", clusterKind, name, "--subresource=status", "--type=merge",
 			"-p", `{"status":{"targetPrimary":"`+target+`"}}`)
 		eventually(t, 5*time.Minute, "switchover to "+target, func() (bool, string) {
-			cur := get(ns, clusterKind, name, "{.status.currentPrimary}")
+			cur := get(t, ns, clusterKind, name, "{.status.currentPrimary}")
 			return cur == target, "currentPrimary=" + cur
 		})
 		waitHealthy(t, ns, name, 2)
@@ -113,15 +113,15 @@ func TestClusterOptions(t *testing.T) {
 	waitHealthy(t, ns, name, 2)
 
 	t.Run("options removed", func(t *testing.T) {
-		assert.Equal(t, "", get(ns, clusterKind, name, "{.spec.priorityClassName}"))
-		assert.NotEqual(t, "60", get(ns, clusterKind, name, "{.spec.switchoverDelay}"))
-		assert.NotEqual(t, "required", get(ns, clusterKind, name, "{.spec.affinity.podAntiAffinityType}"))
-		assert.Equal(t, "true", get(ns, clusterKind, name, "{.spec.monitoring.enablePodMonitor}"))
+		assert.Equal(t, "", get(t, ns, clusterKind, name, "{.spec.priorityClassName}"))
+		assert.NotEqual(t, "60", get(t, ns, clusterKind, name, "{.spec.switchoverDelay}"))
+		assert.NotEqual(t, "required", get(t, ns, clusterKind, name, "{.spec.affinity.podAntiAffinityType}"))
+		assert.Equal(t, "true", get(t, ns, clusterKind, name, "{.spec.monitoring.enablePodMonitor}"))
 		eventually(t, 2*time.Minute, "custom PodMonitor replaced by CNPG's own", func() (bool, string) {
-			l := get(ns, "podmonitors.monitoring.coreos.com", name, "{.metadata.labels.release}")
+			l := get(t, ns, "podmonitors.monitoring.coreos.com", name, "{.metadata.labels.release}")
 			return l == "", "release label=" + l
 		})
-		assert.Equal(t, "", get(ns, clusterKind, name, "{.metadata.labels.app}"))
+		assert.Equal(t, "", get(t, ns, clusterKind, name, "{.metadata.labels.app}"))
 	})
 
 	// --- 5. image_name removed: CNPG falls back to its default, which is the
@@ -129,6 +129,6 @@ func TestClusterOptions(t *testing.T) {
 	vars["cluster"] = baseCluster(name, ns, map[string]any{"instances": 2})
 	s.apply(vars)
 	waitHealthy(t, ns, name, 2)
-	assert.Equal(t, image, get(ns, clusterKind, name, "{.status.image}"),
+	assert.Equal(t, image, get(t, ns, clusterKind, name, "{.status.image}"),
 		"removing image_name must leave the cluster on the operator default image")
 }

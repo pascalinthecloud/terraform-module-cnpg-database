@@ -61,23 +61,23 @@ func TestDatabasesAndSecrets(t *testing.T) {
 		assert.Equal(t, fmt.Sprintf("postgresql://shared_user:password-two@%s:5432/custom_two", host),
 			secretValue(t, ns, "app-two-db-connection", "uri"))
 
-		assert.True(t, exists(appsNs, "secret", "app-three-db-connection"), "secret in connection_secret_namespace")
-		assert.False(t, exists(ns, "secret", "app-three-db-connection"), "secret only in connection_secret_namespace")
-		assert.False(t, exists(ns, "secret", "app-four-db-connection"), "create_connection_secret = false")
+		assert.True(t, exists(t, appsNs, "secret", "app-three-db-connection"), "secret in connection_secret_namespace")
+		assert.False(t, exists(t, ns, "secret", "app-three-db-connection"), "secret only in connection_secret_namespace")
+		assert.False(t, exists(t, ns, "secret", "app-four-db-connection"), "create_connection_secret = false")
 	})
 
 	t.Run("connection URI works from a client pod", func(t *testing.T) {
 		// Through the -rw service, the way an application connects.
 		uri := secretValue(t, ns, "app-two-db-connection", "uri")
-		out := runPod(t, ns, get(ns, clusterKind, name, "{.status.image}"),
+		out := runPod(t, ns, get(t, ns, clusterKind, name, "{.status.image}"),
 			"psql", uri, "-XtAc", "select current_database() || ':' || current_user")
 		assert.Contains(t, out, "custom_two:shared_user")
 	})
 
 	t.Run("labels on the module's objects", func(t *testing.T) {
-		assert.Equal(t, "integration", get(ns, clusterKind, name, "{.metadata.labels.app}"))
-		assert.Equal(t, "databases", get(ns, "databases.postgresql.cnpg.io", "app-one", "{.metadata.labels.suite}"))
-		assert.Equal(t, "true", get(ns, "secret", "app-one-user-password", `{.metadata.labels.cnpg\.io/reload}`))
+		assert.Equal(t, "integration", get(t, ns, clusterKind, name, "{.metadata.labels.app}"))
+		assert.Equal(t, "databases", get(t, ns, "databases.postgresql.cnpg.io", "app-one", "{.metadata.labels.suite}"))
+		assert.Equal(t, "true", get(t, ns, "secret", "app-one-user-password", `{.metadata.labels.cnpg\.io/reload}`))
 	})
 
 	t.Run("default PostgreSQL parameters reach the server", func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestEmptyDatabaseList(t *testing.T) {
 
 	s.apply(map[string]any{"cluster": baseCluster(name, ns, nil)})
 	waitHealthy(t, ns, name, 1)
-	assert.Contains(t, []string{"", "[]"}, get(ns, clusterKind, name, "{.spec.managed.roles}"), "no managed roles")
+	assert.Contains(t, []string{"", "[]"}, get(t, ns, clusterKind, name, "{.spec.managed.roles}"), "no managed roles")
 
 	s.apply(map[string]any{
 		"cluster":   baseCluster(name, ns, nil),

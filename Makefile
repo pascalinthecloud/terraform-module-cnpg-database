@@ -17,7 +17,8 @@ RUN ?= .
 PARALLEL ?= 4
 TIMEOUT ?= 75m
 
-export KIND_KUBECONFIG
+# Exported and read as "$$RUN" in the recipe, never pasted into it: free text (CI input).
+export KIND_KUBECONFIG RUN
 
 .PHONY: test test-unit test-integration kind-up kind-down fmt-check
 
@@ -36,7 +37,7 @@ kind-down:
 test-integration:
 	cd tests/integration && \
 	  TF_BINARY=$(TF) CNPG_VERSION=$$(source ../versions.sh && echo $$CNPG_VERSION) \
-	  go test -count=1 -v -timeout $(TIMEOUT) -parallel $(PARALLEL) -run '$(RUN)' ./...
+	  go test -count=1 -v -timeout $(TIMEOUT) -parallel $(PARALLEL) -run "$$RUN" ./...
 
 fmt-check:
 	$(TF) fmt -check -recursive

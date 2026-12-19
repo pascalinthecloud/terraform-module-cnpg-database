@@ -76,7 +76,10 @@ jobs:
         run: make kind-up
 
       - name: Integration tests
-        run: make test-integration TF=terraform RUN='${{ inputs.run || '.' }}'
+        env:
+          # Through the environment, never expanded into the script: the input is free text.
+          RUN_PATTERN: ${{ inputs.run || '.' }}
+        run: make test-integration TF=terraform RUN="$RUN_PATTERN"
 
       - name: Collect diagnostics
         if: failure()
