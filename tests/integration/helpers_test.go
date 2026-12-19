@@ -205,6 +205,13 @@ func newStack(t *testing.T) *stack {
 	return s
 }
 
+// in returns the stack for use in a subtest, so failures are reported there.
+func (s *stack) in(t *testing.T) *stack {
+	c := *s
+	c.t = t
+	return &c
+}
+
 // setSource (re)writes main.tf with the given module source.
 func (s *stack) setSource(source string) {
 	s.t.Helper()

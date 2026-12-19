@@ -547,6 +547,15 @@ The CloudNative-PG operator reconciles the managed role in the cluster and creat
 - Use strong passwords (minimum 8 characters enforced by validation)
 - Consider using Kubernetes RBAC to restrict access to password secrets
 
+## Manual Changes to the Cluster
+
+- A field changed with `kubectl` shows up in the next plan, but the apply stops with
+  `There was a field manager conflict` instead of overwriting it. Set the field back to the
+  configured value with `kubectl`, then apply again.
+- **Not detected:** manual changes to `spec.postgresql.parameters`, `spec.resources.limits` and
+  `spec.inheritedMetadata`. CloudNativePG adds its own values there, so the module has to ignore
+  differences. Changes made through the module are applied normally.
+
 ## Testing
 
 The module has two test suites (see the [Makefile](Makefile)):
@@ -570,7 +579,8 @@ The module has two test suites (see the [Makefile](Makefile)):
   (parameters, extensions, password rotation, reclaim policies, scaling), every
   optional Cluster setting being set and removed again, a PostgreSQL minor upgrade, the
   in-tree → plugin → disabled backup path, a full restore and every kind of recovery target, and an upgrade from the last release
-  that must not change existing objects.
+  that must not change existing objects. They also rotate and revoke S3 keys, enforce the
+  retention policy on backdated backups, and change objects by hand to check for drift.
 
   ```bash
   make kind-up              # needs Docker; kubeconfig goes to .kind/kubeconfig
@@ -578,12 +588,21 @@ The module has two test suites (see the [Makefile](Makefile)):
   make kind-down
   ```
 
+  Upgrading the operator under a running cluster affects the whole kind cluster, so that test
+  only runs on request, on a cluster with the older version:
+
+  ```bash
+  CNPG_VERSION=1.30.3 make kind-up
+  make test-integration RUN=TestOperatorUpgrade OPERATOR_UPGRADE_TO=1.31.0
+  ```
+
   `CNPG_VERSION=1.30.3 make kind-up` installs another operator version. The versions of
   the test environment are pinned in [tests/versions.sh](tests/versions.sh).
 
 CI ([.github/workflows/tests.yaml](.github/workflows/tests.yaml)) runs the unit tests with
 Terraform and OpenTofu, and the integration tests against the last two CloudNativePG
-minor releases, plus the oldest supported Kubernetes provider.
+minor releases, an operator upgrade between them, and the oldest supported Terraform and
+Kubernetes provider versions.
 
 ## License
 

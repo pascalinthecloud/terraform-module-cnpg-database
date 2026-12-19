@@ -21,25 +21,30 @@ concurrency:
 
 jobs:
   unit:
-    name: Unit (${{ matrix.binary }})
+    name: Unit (${{ matrix.binary }} ${{ matrix.version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        binary: [terraform, tofu]
+        include:
+          # The current release and the oldest one allowed by required_version.
+          - { binary: terraform, version: 1.14.3 }
+          - { binary: terraform, version: 1.9.0 }
+          - { binary: tofu, version: 1.13.1 }
+          - { binary: tofu, version: 1.9.0 }
     steps:
       - uses: actions/checkout@v4
 
       - uses: hashicorp/setup-terraform@v3
         if: matrix.binary == 'terraform'
         with:
-          terraform_version: 1.14.3
+          terraform_version: ${{ matrix.version }}
           terraform_wrapper: false
 
       - uses: opentofu/setup-opentofu@v1
         if: matrix.binary == 'tofu'
         with:
-          tofu_version: 1.13.1
+          tofu_version: ${{ matrix.version }}
           tofu_wrapper: false
 
       - name: Unit tests
@@ -56,10 +61,12 @@ jobs:
         # The previous minor and the latest release of the operator.
         cnpg: ["1.30.3", "1.31.0"]
         provider: ["latest"]
+        terraform: ["1.14.3"]
         include:
-          # The oldest kubernetes provider allowed in providers.tf.
+          # The oldest kubernetes provider and Terraform allowed in providers.tf.
           - cnpg: "1.31.0"
             provider: "2.8.0"
+            terraform: "1.9.0"
     env:
       CNPG_VERSION: ${{ matrix.cnpg }}
       # Empty = the newest release
@@ -76,7 +83,7 @@ jobs:
 
       - uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: 1.14.3
+          terraform_version: ${{ matrix.terraform }}
           terraform_wrapper: false # Terratest reads the raw output
 
       - name: Create kind cluster with CNPG
@@ -87,6 +94,11 @@ jobs:
           # Through the environment, never expanded into the script: the input is free text.
           RUN_PATTERN: ${{ inputs.run || '.' }}
         run: make test-integration TF=terraform RUN="$RUN_PATTERN"
+
+      # Last, because it changes the operator of the kind cluster.
+      - name: Operator upgrade to 1.31.0
+        if: matrix.cnpg == '1.30.3'
+        run: make test-integration TF=terraform RUN=TestOperatorUpgrade OPERATOR_UPGRADE_TO=1.31.0
 
       - name: Collect diagnostics
         if: failure()

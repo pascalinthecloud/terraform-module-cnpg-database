@@ -29,8 +29,8 @@ func TestS3CredentialRotation(t *testing.T) {
 		s3Admin(t, "create-user", "--access", key, "--secret", key+"-secret", "--role", "admin")
 		return key
 	}
-	apply := func(method, key string) {
-		s.apply(map[string]any{
+	apply := func(t *testing.T, method, key string) {
+		s.in(t).apply(map[string]any{
 			"cluster": baseCluster(name, ns, nil),
 			"backup": s3Backup(method, map[string]any{
 				"s3_access_key_id": key, "s3_secret_access_key": key + "-secret", "create_scheduled_backup": false,
@@ -41,7 +41,7 @@ func TestS3CredentialRotation(t *testing.T) {
 	key := newKey()
 	for _, method := range []string{"barmanObjectStore", "plugin"} {
 		t.Run(method, func(t *testing.T) {
-			apply(method, key)
+			apply(t, method, key)
 			waitHealthy(t, ns, name, 1)
 			if method == "plugin" {
 				waitPluginSidecar(t, ns, name)
@@ -50,7 +50,7 @@ func TestS3CredentialRotation(t *testing.T) {
 
 			old := key
 			key = newKey()
-			apply(method, key)
+			apply(t, method, key)
 			s3Admin(t, "delete-user", "--access", old)
 
 			switchWAL(t, ns, name)
