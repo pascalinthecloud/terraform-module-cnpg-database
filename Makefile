@@ -18,7 +18,7 @@ PARALLEL ?= 4
 TIMEOUT ?= 75m
 
 # Exported and read as "$$RUN" in the recipe, never pasted into it: free text (CI input).
-export KIND_KUBECONFIG RUN
+export KIND_KUBECONFIG RUN OPERATOR_UPGRADE_TO
 
 .PHONY: test test-unit test-integration kind-up kind-down fmt-check
 

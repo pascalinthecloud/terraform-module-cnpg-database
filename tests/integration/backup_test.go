@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -61,10 +60,7 @@ func TestBackupMethods(t *testing.T) {
 		assert.Equal(t, "", get(t, ns, clusterKind, name, "{.spec.backup.barmanObjectStore}"))
 		assert.Equal(t, "barman-cloud.cloudnative-pg.io", get(t, ns, clusterKind, name, "{.spec.plugins[0].name}"))
 		// The plugin injects a sidecar: wait for the rollout before using it.
-		eventually(t, 10*time.Minute, "plugin sidecar on the primary", func() (bool, string) {
-			c := get(t, ns, "pod", primaryPod(t, ns, name), "{.spec.initContainers[*].name} {.spec.containers[*].name}")
-			return strings.Contains(c, "plugin-barman-cloud"), "containers=" + c
-		})
+		waitPluginSidecar(t, ns, name)
 		waitHealthy(t, ns, name, 2)
 		switchWAL(t, ns, name)
 		requireFromStandby(t, ns, name, backup(t, ns, name, "plugin"))

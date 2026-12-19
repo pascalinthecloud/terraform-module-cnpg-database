@@ -30,7 +30,7 @@ spec:
       containers:
         - name: versitygw
           image: versity/versitygw:v1.12.0
-          args: ["--port", ":9000", "posix", "--sidecar", "/meta", "/data"]
+          args: ["--port", ":9000", "--iam-dir", "/iam", "--iam-cache-disable", "posix", "--sidecar", "/meta", "/data"]
           env:
             - name: ROOT_ACCESS_KEY
               value: test-access-key
@@ -46,10 +46,14 @@ spec:
               mountPath: /data
             - name: meta
               mountPath: /meta
+            - name: iam # extra users, for the credential rotation test
+              mountPath: /iam
       volumes:
         - name: data
           emptyDir: {}
         - name: meta
+          emptyDir: {}
+        - name: iam
           emptyDir: {}
 ---
 apiVersion: v1

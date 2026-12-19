@@ -242,6 +242,14 @@ func (s *stack) init() error {
 	return err
 }
 
+// requireDrift fails the test if a plan is empty, after a change behind its back.
+func (s *stack) requireDrift(what string) {
+	s.t.Helper()
+	code, err := terraform.PlanExitCodeContextE(s.t, s.ctx, s.opts)
+	require.NoError(s.t, err)
+	require.Equal(s.t, 2, code, "plan must show the drift: %s", what)
+}
+
 // requireNoChanges fails the test, showing the plan, if a plan is not empty.
 func (s *stack) requireNoChanges() {
 	s.t.Helper()
@@ -497,6 +505,15 @@ func switchWAL(t *testing.T, ns, cluster string) {
 		}
 		failed, _ := psql(t, ns, cluster, "postgres", "select failed_count || ' ' || coalesce(last_failed_wal, '-') from pg_stat_archiver")
 		return last != "" && last >= wal, fmt.Sprintf("last_archived_wal=%q failed_count/last_failed_wal=%q", last, failed)
+	})
+}
+
+// waitPluginSidecar waits for the rollout that adds the Barman plugin's sidecar.
+func waitPluginSidecar(t *testing.T, ns, cluster string) {
+	t.Helper()
+	eventually(t, 10*time.Minute, "plugin sidecar on the primary", func() (bool, string) {
+		c := get(t, ns, "pod", primaryPod(t, ns, cluster), "{.spec.initContainers[*].name} {.spec.containers[*].name}")
+		return strings.Contains(c, "plugin-barman-cloud"), "containers=" + c
 	})
 }
 
