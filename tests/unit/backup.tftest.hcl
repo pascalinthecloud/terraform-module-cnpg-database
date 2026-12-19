@@ -194,3 +194,14 @@ run "compression_none_omitted_plugin" {
     error_message = "\"none\" must leave the compression key out: the CRD rejects it as a value."
   }
 }
+
+run "default_schedule_is_daily" {
+  command = plan
+  variables {
+    backup = { enabled = true, s3_bucket_name = "b", s3_access_key_id = "k", s3_secret_access_key = "s" }
+  }
+  assert {
+    condition     = kubernetes_manifest.scheduled_backup[0].manifest.spec.schedule == "0 0 2 * * *"
+    error_message = "The default must be 6-field cron: CNPG reads the 5-field \"0 2 * * *\" as every hour at minute 2."
+  }
+}

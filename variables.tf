@@ -181,7 +181,7 @@ variable "backup" {
     s3_access_key_id        = optional(string, "")
     s3_secret_access_key    = optional(string, "")
     retention_policy        = optional(string, "30d")
-    schedule                = optional(string, "0 2 * * *")
+    schedule                = optional(string, "0 0 2 * * *") # 6-field cron, leading seconds: daily at 02:00 UTC
     wal_compression         = optional(string, "gzip")
     data_compression        = optional(string, "gzip")
     jobs                    = optional(number, 2)
