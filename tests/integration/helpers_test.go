@@ -67,7 +67,45 @@ func TestMain(m *testing.M) {
 	keepOnFail = os.Getenv("KEEP_ON_FAILURE") == "1"
 
 	fmt.Printf("integration tests: binary=%s cnpg=%s kubeconfig=%s\n", tfBinary, cnpgVersion, kubeconfig)
+	if out, err := fillPluginCache(); err != nil {
+		fmt.Fprintf(os.Stderr, "downloading the kubernetes provider failed: %v\n%s\n", err, out)
+		os.Exit(1)
+	}
 	os.Exit(m.Run())
+}
+
+func pluginCacheDir() string { return filepath.Join(repoRoot, ".kind", "plugin-cache") }
+
+// fillPluginCache downloads the provider once, before the parallel tests start. The
+// plugin cache is not safe for concurrent writes: on an empty cache, as on a new CI
+// runner, one init reads the provider while another is still writing it and fails
+// with a checksum mismatch.
+func fillPluginCache() (string, error) {
+	if err := os.MkdirAll(pluginCacheDir(), 0o755); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp("", "cnpg-module-init-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	config := fmt.Sprintf(`terraform {
+  required_providers {
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = %q
+    }
+  }
+}
+`, providerVersion)
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(config), 0o644); err != nil {
+		return "", err
+	}
+	cmd := exec.Command(tfBinary, "init", "-input=false", "-no-color")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "TF_PLUGIN_CACHE_DIR="+pluginCacheDir(), "TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true")
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }
 
 // ---------------------------------------------------------------------------
@@ -165,16 +203,13 @@ func newStack(t *testing.T) *stack {
 	s := &stack{t: t, dir: dir, ctx: context.Background()}
 	s.setSource(moduleSourceLocal(t, dir))
 
-	cache := filepath.Join(repoRoot, ".kind", "plugin-cache")
-	require.NoError(t, os.MkdirAll(cache, 0o755))
-
 	s.opts = &terraform.Options{
 		TerraformDir:    dir,
 		TerraformBinary: tfBinary,
 		NoColor:         true,
 		EnvVars: map[string]string{
 			"KUBE_CONFIG_PATH":    kubeconfig,
-			"TF_PLUGIN_CACHE_DIR": cache,
+			"TF_PLUGIN_CACHE_DIR": pluginCacheDir(),
 			"TF_IN_AUTOMATION":    "1",
 			"TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE": "true",
 		},
