@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestRecovery backs up a source cluster with the plugin and restores it twice:
-// to the end of the WAL archive (in another namespace, with the module creating
-// the credentials secret) and to a point in time (next to the source, reusing its
-// backup credentials secret).
+// TestRecovery backs up a source cluster with the plugin and restores it to
+// the end of the WAL archive (in another namespace, with the module creating the
+// credentials secret) and to every kind of recovery target (next to the source,
+// reusing its backup credentials secret).
 func TestRecovery(t *testing.T) {
 	t.Parallel()
 	srcNs := newNamespace(t, "rec-src")
@@ -34,13 +34,16 @@ func TestRecovery(t *testing.T) {
 
 	mustPsql(t, srcNs, src, "app", "create table marks (label text primary key, at timestamptz default clock_timestamp())")
 	mustPsql(t, srcNs, src, "app", "insert into marks (label) values ('before-backup')")
-	backup(t, srcNs, src, "plugin")
-	mustPsql(t, srcNs, src, "app", "insert into marks (label) values ('after-backup')")
-	switchWAL(t, srcNs, src)
+	backupID := get(t, srcNs, "backups.postgresql.cnpg.io", backup(t, srcNs, src, "plugin"), "{.status.backupId}")
+	require.NotEmpty(t, backupID)
 
-	// The point in time to restore to: after 'after-backup', before 'after-target'.
+	// The recovery targets: after 'after-backup', before 'after-target'.
+	targetXID := mustPsql(t, srcNs, src, "app",
+		"with i as (insert into marks (label) values ('after-backup')) select pg_current_xact_id()")
+	targetLSN := mustPsql(t, srcNs, src, "postgres", "select pg_current_wal_lsn()")
+	mustPsql(t, srcNs, src, "postgres", "select pg_create_restore_point('mark')")
 	time.Sleep(2 * time.Second)
-	target := mustPsql(t, srcNs, src, "postgres", "select to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.US') || '+00'")
+	targetTime := mustPsql(t, srcNs, src, "postgres", "select to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.US') || '+00'")
 	time.Sleep(2 * time.Second)
 	mustPsql(t, srcNs, src, "app", "insert into marks (label) values ('after-target')")
 	switchWAL(t, srcNs, src)
@@ -49,7 +52,7 @@ func TestRecovery(t *testing.T) {
 		t.Parallel()
 		dst := uniqueName("full")
 		s := newStack(t)
-		s.apply(map[string]any{
+		restored := map[string]any{
 			"cluster": baseCluster(dst, restoreNs, nil),
 			"recovery": map[string]any{
 				"enabled":              true,
@@ -61,7 +64,8 @@ func TestRecovery(t *testing.T) {
 			},
 			// The restored cluster archives into its own folder of the same bucket.
 			"backup": s3Backup("plugin", map[string]any{"create_scheduled_backup": false}),
-		})
+		}
+		s.apply(restored)
 		waitHealthy(t, restoreNs, dst, 1)
 
 		assert.Equal(t, "after-backup,after-target,before-backup",
@@ -71,30 +75,50 @@ func TestRecovery(t *testing.T) {
 		eventuallyLogin(t, restoreNs, dst, "app_user", "password-app", "app")
 		// The restored cluster archives on its own.
 		switchWAL(t, restoreNs, dst)
+
+		// Removing the recovery settings turns spec.bootstrap into initdb. CNPG rejects
+		// that (documented in the README); the failure must be harmless and reversible.
+		withoutRecovery := map[string]any{"cluster": restored["cluster"], "backup": restored["backup"]}
+		err := s.applyE(withoutRecovery)
+		require.ErrorContains(t, err, "Only one bootstrap method")
+		s.apply(restored)
+		waitHealthy(t, restoreNs, dst, 1)
+		assert.Equal(t, "after-backup,after-target,before-backup",
+			mustPsql(t, restoreNs, dst, "app", "select string_agg(label, ',' order by label) from marks"))
 	})
 
-	t.Run("point in time restore", func(t *testing.T) {
-		t.Parallel()
-		dst := uniqueName("pitr")
-		s := newStack(t)
-		s.apply(map[string]any{
-			"cluster": baseCluster(dst, srcNs, nil),
-			"recovery": map[string]any{
+	// Every kind of recovery target, each in its own cluster next to the source.
+	for _, tc := range []struct {
+		name   string
+		target map[string]any
+		want   string
+	}{
+		{"time", map[string]any{"target_time": targetTime, "target_exclusive": false, "target_tli": "latest"}, "after-backup,before-backup"},
+		{"lsn", map[string]any{"target_lsn": targetLSN}, "after-backup,before-backup"},
+		{"name", map[string]any{"target_name": "mark", "backup_id": backupID}, "after-backup,before-backup"},
+		{"xid", map[string]any{"target_xid": targetXID, "backup_id": backupID}, "after-backup,before-backup"},
+		{"immediate", map[string]any{"target_immediate": true, "backup_id": backupID}, "before-backup"},
+	} {
+		t.Run("target "+tc.name, func(t *testing.T) {
+			t.Parallel()
+			dst := uniqueName("pitr-" + tc.name)
+			recovery := map[string]any{
 				"enabled":            true,
 				"source_server_name": src,
 				"s3_bucket_name":     s3Bucket,
 				"s3_endpoint_url":    s3Endpoint,
 				"credentials_secret": src + "-backup-credentials",
-				"target_time":        target,
-				"target_exclusive":   false,
-			},
-		})
-		waitHealthy(t, srcNs, dst, 1)
+			}
+			for k, v := range tc.target {
+				recovery[k] = v
+			}
+			newStack(t).apply(map[string]any{"cluster": baseCluster(dst, srcNs, nil), "recovery": recovery})
+			waitHealthy(t, srcNs, dst, 1)
 
-		assert.Equal(t, "after-backup,before-backup",
-			mustPsql(t, srcNs, dst, "app", "select string_agg(label, ',' order by label) from marks"),
-			"restore to %s must stop before 'after-target'", target)
-		assert.False(t, exists(t, srcNs, "secret", dst+"-recovery-credentials"), "credentials_secret must be reused")
-		require.Equal(t, "", get(t, srcNs, clusterKind, dst, "{.spec.bootstrap.initdb}"))
-	})
+			assert.Equal(t, tc.want,
+				mustPsql(t, srcNs, dst, "app", "select string_agg(label, ',' order by label) from marks"),
+				"restored to %v", tc.target)
+			assert.False(t, exists(t, srcNs, "secret", dst+"-recovery-credentials"), "credentials_secret must be reused")
+		})
+	}
 }

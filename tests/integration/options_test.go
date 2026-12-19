@@ -114,7 +114,7 @@ func TestClusterOptions(t *testing.T) {
 
 	t.Run("options removed", func(t *testing.T) {
 		assert.Equal(t, "", get(t, ns, clusterKind, name, "{.spec.priorityClassName}"))
-		assert.NotEqual(t, "60", get(t, ns, clusterKind, name, "{.spec.switchoverDelay}"))
+		assert.Equal(t, "3600", get(t, ns, clusterKind, name, "{.spec.switchoverDelay}"), "CNPG default")
 		assert.NotEqual(t, "required", get(t, ns, clusterKind, name, "{.spec.affinity.podAntiAffinityType}"))
 		assert.Equal(t, "true", get(t, ns, clusterKind, name, "{.spec.monitoring.enablePodMonitor}"))
 		eventually(t, 2*time.Minute, "custom PodMonitor replaced by CNPG's own", func() (bool, string) {

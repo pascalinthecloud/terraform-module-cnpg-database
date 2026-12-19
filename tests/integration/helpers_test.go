@@ -27,7 +27,9 @@ var (
 	kubeconfig  string // KIND_KUBECONFIG, default .kind/kubeconfig
 	tfBinary    string // TF_BINARY, default terraform if it runs, else tofu
 	cnpgVersion string // CNPG_VERSION, informational (for skips and logs)
-	keepOnFail  bool   // KEEP_ON_FAILURE=1 leaves namespaces and state of failed tests
+	// KUBERNETES_PROVIDER_VERSION, a version constraint; default: the newest release
+	providerVersion string
+	keepOnFail      bool // KEEP_ON_FAILURE=1 leaves namespaces and state of failed tests
 )
 
 // In-cluster S3 endpoint and credentials of tests/kind/manifests/s3.yaml.
@@ -59,6 +61,9 @@ func TestMain(m *testing.M) {
 		}
 	}
 	cnpgVersion = os.Getenv("CNPG_VERSION")
+	if providerVersion = os.Getenv("KUBERNETES_PROVIDER_VERSION"); providerVersion == "" {
+		providerVersion = ">= 2.8"
+	}
 	keepOnFail = os.Getenv("KEEP_ON_FAILURE") == "1"
 
 	fmt.Printf("integration tests: binary=%s cnpg=%s kubeconfig=%s\n", tfBinary, cnpgVersion, kubeconfig)
@@ -87,7 +92,8 @@ func moduleSourceLocal(t *testing.T, dir string) string {
 const rootConfig = `terraform {
   required_providers {
     kubernetes = {
-      source = "hashicorp/kubernetes"
+      source  = "hashicorp/kubernetes"
+      version = %q
     }
   }
 }
@@ -202,7 +208,7 @@ func newStack(t *testing.T) *stack {
 // setSource (re)writes main.tf with the given module source.
 func (s *stack) setSource(source string) {
 	s.t.Helper()
-	require.NoError(s.t, os.WriteFile(filepath.Join(s.dir, "main.tf"), []byte(fmt.Sprintf(rootConfig, source)), 0o644))
+	require.NoError(s.t, os.WriteFile(filepath.Join(s.dir, "main.tf"), []byte(fmt.Sprintf(rootConfig, providerVersion, source)), 0o644))
 }
 
 func (s *stack) writeVars(vars map[string]any) {
@@ -480,6 +486,8 @@ func secretValue(t *testing.T, ns, name, key string) string {
 // shipped it, so the archive covers everything written before the call.
 func switchWAL(t *testing.T, ns, cluster string) {
 	t.Helper()
+	// pg_switch_wal does nothing on an unused segment: write a record first.
+	mustPsql(t, ns, cluster, "postgres", "select pg_create_restore_point('switch-wal')")
 	wal := mustPsql(t, ns, cluster, "postgres", "select pg_walfile_name(pg_switch_wal())")
 	eventually(t, 5*time.Minute, "WAL "+wal+" archived", func() (bool, string) {
 		// last_archived_wal alone: NULL (nothing archived yet) comes back as "".

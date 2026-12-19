@@ -6,7 +6,7 @@
 #   make kind-down            delete the kind cluster
 #
 # Variables: TF=tofu|terraform, CNPG_VERSION=1.30.3, RUN=TestRecovery (a single test),
-# KEEP_ON_FAILURE=1 (leave namespaces and state of failed tests for debugging).
+# KUBERNETES_PROVIDER_VERSION=2.8.0 (default: newest), KEEP_ON_FAILURE=1 (leave namespaces and state of failed tests for debugging).
 
 SHELL := /usr/bin/env bash
 

@@ -46,7 +46,7 @@ jobs:
         run: make test-unit TF=${{ matrix.binary }}
 
   integration:
-    name: Integration (CNPG ${{ matrix.cnpg }})
+    name: Integration (CNPG ${{ matrix.cnpg }}, provider ${{ matrix.provider }})
     needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -55,8 +55,15 @@ jobs:
       matrix:
         # The previous minor and the latest release of the operator.
         cnpg: ["1.30.3", "1.31.0"]
+        provider: ["latest"]
+        include:
+          # The oldest kubernetes provider allowed in providers.tf.
+          - cnpg: "1.31.0"
+            provider: "2.8.0"
     env:
       CNPG_VERSION: ${{ matrix.cnpg }}
+      # Empty = the newest release
+      KUBERNETES_PROVIDER_VERSION: ${{ matrix.provider != 'latest' && matrix.provider || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,6 +95,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: diagnostics-cnpg-${{ matrix.cnpg }}
+          name: diagnostics-cnpg-${{ matrix.cnpg }}-provider-${{ matrix.provider }}
           path: ${{ runner.temp }}/diagnostics
           retention-days: 7
