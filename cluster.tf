@@ -147,6 +147,23 @@ resource "kubernetes_manifest" "cluster" {
           ]
         },
       ][local.recovery_enabled ? 1 : 0],
+      # spec.walStorage: omitted unless set, so WAL stays on the data volume. Adding it
+      # to an existing cluster recreates the instance pods one by one; CNPG rejects
+      # removing it again. resizeInUseVolumes is the CRD default (true), spelled out
+      # because the provider otherwise fails with "inconsistent result after apply" when
+      # the section is added to an existing cluster. Selected by index so each shape
+      # keeps its own type.
+      [
+        {},
+        {
+          walStorage = {
+            storageClass = try(coalesce(var.cluster.wal_storage.storage_class, var.cluster.storage_class), null)
+            size         = try(var.cluster.wal_storage.size, null)
+
+            resizeInUseVolumes = true
+          }
+        },
+      ][var.cluster.wal_storage != null ? 1 : 0],
       # spec.switchoverDelay: omitted unless set, so CNPG keeps its default (3600 s).
       # While it runs, a wedged old primary holds the primary lease and blocks the
       # failover target from promoting.

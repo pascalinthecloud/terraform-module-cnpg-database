@@ -123,6 +123,11 @@ variable "cluster" {
     switchover_delay                        = optional(number) # spec.switchoverDelay: seconds the old primary gets to shut down on a switchover/failover; null = CNPG default (3600)
     image_name                              = optional(string) # spec.imageName: PostgreSQL operand image, e.g. ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie; null = CNPG default, fixed at creation
     priority_class_name                     = optional(string) # spec.priorityClassName for the instance pods; null = no class (priority 0)
+    # spec.walStorage: separate volume for WAL. null = WAL stays on the data volume. Cannot be removed once set.
+    wal_storage = optional(object({
+      size          = string           # must hold max_slot_wal_keep_size + max_wal_size plus a reserve: PostgreSQL stops when it is full
+      storage_class = optional(string) # null = storage_class of the cluster
+    }))
     # spec.affinity: instance pod placement. null = CNPG default (preferred anti-affinity on kubernetes.io/hostname).
     affinity = optional(object({
       enable_pod_anti_affinity = optional(bool)   # null = CNPG default (true)
