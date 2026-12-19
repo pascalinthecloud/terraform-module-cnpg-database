@@ -535,6 +535,44 @@ The CloudNative-PG operator reconciles the managed role in the cluster and creat
 - Use strong passwords (minimum 8 characters enforced by validation)
 - Consider using Kubernetes RBAC to restrict access to password secrets
 
+## Testing
+
+The module has two test suites (see the [Makefile](Makefile)):
+
+- **Unit tests** ([tests/unit](tests/unit)): `terraform test` / `tofu test` with a mocked
+  Kubernetes provider. They check every input validation and the exact shape of the
+  generated manifests, including that unset options are left out of the spec. No
+  cluster needed; they run in seconds.
+
+  ```bash
+  make test-unit            # TF=terraform or TF=tofu
+  ```
+
+- **Integration tests** ([tests/integration](tests/integration)): Go and
+  [Terratest](https://terratest.gruntwork.io/) against a local
+  [kind](https://kind.sigs.k8s.io/) cluster with CloudNativePG, the Barman Cloud Plugin,
+  cert-manager, the PodMonitor CRD and an S3-compatible object store
+  ([versitygw](https://github.com/versity/versitygw)). Every scenario runs in its own
+  namespace, checks the result in Kubernetes and in PostgreSQL, and requires an empty
+  plan after each apply. The scenarios cover databases and secrets, day-2 changes
+  (parameters, extensions, password rotation, reclaim policies, scaling), every
+  optional Cluster setting being set and removed again, the in-tree → plugin → disabled
+  backup path, a full and a point-in-time restore, and an upgrade from the last release
+  that must not change existing objects.
+
+  ```bash
+  make kind-up              # needs Docker; kubeconfig goes to .kind/kubeconfig
+  make test-integration     # RUN=TestRecovery for one test, KEEP_ON_FAILURE=1 to debug
+  make kind-down
+  ```
+
+  `CNPG_VERSION=1.30.3 make kind-up` installs another operator version. The versions of
+  the test environment are pinned in [tests/versions.sh](tests/versions.sh).
+
+CI ([.github/workflows/tests.yaml](.github/workflows/tests.yaml)) runs the unit tests with
+Terraform and OpenTofu, and the integration tests against the last two CloudNativePG
+minor releases.
+
 ## License
 
 MIT

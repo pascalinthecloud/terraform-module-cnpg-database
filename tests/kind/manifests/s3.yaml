@@ -1,0 +1,65 @@
+# S3-compatible object store for the backup and recovery tests (versitygw, posix
+# backend: every directory under /data is a bucket). Test-only credentials.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: s3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3
+  namespace: s3
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s3
+  template:
+    metadata:
+      labels:
+        app: s3
+    spec:
+      initContainers:
+        - name: buckets
+          image: busybox:1.37
+          command: ["sh", "-c", "mkdir -p /data/backups"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: versitygw
+          image: versity/versitygw:v1.12.0
+          args: ["--port", ":9000", "posix", "--sidecar", "/meta", "/data"]
+          env:
+            - name: ROOT_ACCESS_KEY
+              value: test-access-key
+            - name: ROOT_SECRET_KEY
+              value: test-secret-key
+          ports:
+            - containerPort: 9000
+          readinessProbe:
+            tcpSocket:
+              port: 9000
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: meta
+              mountPath: /meta
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: meta
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: s3
+  namespace: s3
+spec:
+  selector:
+    app: s3
+  ports:
+    - port: 9000
+      targetPort: 9000
