@@ -1,4 +1,9 @@
 locals {
+  # metadata.labels for kubernetes_manifest resources: left out when var.labels is
+  # empty, because the API server returns an empty map as null and the provider then
+  # fails the apply with "Provider produced inconsistent result after apply".
+  manifest_labels = length(var.labels) > 0 ? { labels = var.labels } : {}
+
   # Create a non-sensitive version of databases for use in for_each
   # This is required because for_each keys cannot be sensitive values
   # Note: The passwords remain sensitive when used in the secret data blocks

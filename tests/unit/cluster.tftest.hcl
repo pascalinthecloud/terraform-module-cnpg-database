@@ -221,6 +221,22 @@ run "managed_roles_one_per_owner" {
   }
 }
 
+run "empty_labels_omitted" {
+  command = plan
+  variables {
+    backup = { enabled = true, method = "plugin", s3_bucket_name = "b", s3_access_key_id = "k", s3_secret_access_key = "s" }
+  }
+  assert {
+    condition = alltrue([
+      !contains(keys(kubernetes_manifest.cluster.manifest.metadata), "labels"),
+      !contains(keys(kubernetes_manifest.database["app"].manifest.metadata), "labels"),
+      !contains(keys(kubernetes_manifest.scheduled_backup[0].manifest.metadata), "labels"),
+      !contains(keys(kubernetes_manifest.object_store[0].manifest.metadata), "labels"),
+    ])
+    error_message = "Empty labels must be left out of kubernetes_manifest metadata: the API server returns {} as null and the apply fails."
+  }
+}
+
 run "labels_on_cluster" {
   command = plan
   variables {

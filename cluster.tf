@@ -12,11 +12,11 @@ resource "kubernetes_manifest" "cluster" {
   manifest = {
     apiVersion = "postgresql.cnpg.io/v1"
     kind       = "Cluster"
-    metadata = {
+    # labels omitted when empty, see local.manifest_labels
+    metadata = merge({
       name      = var.cluster.name
       namespace = var.cluster.namespace
-      labels    = var.labels
-    }
+    }, local.manifest_labels)
     # spec is merged from fragments so that optional sections are omitted rather than
     # set to null: for an existing object kubernetes_manifest sends an explicit null,
     # which the CNPG CRD rejects ("spec.backup in body must be of type object").

@@ -13,11 +13,11 @@ resource "kubernetes_manifest" "database" {
   manifest = {
     apiVersion = "postgresql.cnpg.io/v1"
     kind       = "Database"
-    metadata = {
+    # labels omitted when empty, see local.manifest_labels
+    metadata = merge({
       name      = each.value.name
       namespace = var.cluster.namespace
-      labels    = var.labels
-    }
+    }, local.manifest_labels)
     spec = merge(
       {
         cluster = {
