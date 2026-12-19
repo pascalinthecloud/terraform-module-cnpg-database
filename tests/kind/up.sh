@@ -18,6 +18,15 @@ mkdir -p "$BIN_DIR" "$(dirname "$KUBECONFIG")"
 
 log() { printf '\n==> %s\n' "$*"; }
 
+# After a kernel upgrade without a reboot, the modules of the running kernel are gone.
+# kube-proxy then cannot load the NAT modules, Services do not work inside kind, and
+# the setup only times out later (CoreDNS and the cert-manager webhook stay unready).
+if [[ "$(uname -s)" == "Linux" && ! -d "/lib/modules/$(uname -r)" ]]; then
+  echo "error: /lib/modules/$(uname -r) is missing: the kernel was upgraded without a reboot." >&2
+  echo "       Reboot, then run this again (kind needs to load netfilter/NAT modules)." >&2
+  exit 1
+fi
+
 # kind: use the pinned version, downloaded into .kind/bin, unless one is on PATH.
 KIND="$(command -v kind || true)"
 if [[ -z "$KIND" ]]; then
