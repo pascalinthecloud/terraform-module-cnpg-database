@@ -97,7 +97,7 @@ func TestEmptyDatabaseList(t *testing.T) {
 
 	s.apply(map[string]any{"cluster": baseCluster(name, ns, nil)})
 	waitHealthy(t, ns, name, 1)
-	assert.Equal(t, "", get(ns, clusterKind, name, "{.spec.managed.roles}"))
+	assert.Contains(t, []string{"", "[]"}, get(ns, clusterKind, name, "{.spec.managed.roles}"), "no managed roles")
 
 	s.apply(map[string]any{
 		"cluster":   baseCluster(name, ns, nil),
