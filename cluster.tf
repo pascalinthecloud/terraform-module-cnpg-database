@@ -194,20 +194,18 @@ resource "kubernetes_manifest" "cluster" {
               }
 
               # WAL (Write-Ahead Log) configuration
-              wal = {
-                compression = var.backup.wal_compression
+              wal = merge({
                 # WAL upload parallelism is intentionally limited to 2 to avoid excessive I/O/CPU pressure
                 # and to follow CNPG/Barman recommendations. Data backup parallelism is configured separately
                 # via var.backup.jobs in the "data" block below.
                 maxParallel = 2
-              }
+              }, local.backup_wal_compression)
 
               # Data backup configuration
-              data = {
-                compression         = var.backup.data_compression
+              data = merge({
                 jobs                = var.backup.jobs
                 immediateCheckpoint = false
-              }
+              }, local.backup_data_compression)
             }
 
             # Retention policy

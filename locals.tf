@@ -21,6 +21,12 @@ locals {
   # evaluated even when unused, and the secret doesn't exist with backups disabled.
   backup_secret_name = nonsensitive(var.backup.enabled) ? kubernetes_secret_v1.backup_credentials[0].metadata[0].name : ""
 
+  # "none" = key left out: the CRDs only accept real algorithms, unset means uncompressed.
+  # nonsensitive() only in the condition: on the value it would change the sensitivity
+  # recorded in the state and show existing clusters an update in the plan.
+  backup_wal_compression  = nonsensitive(var.backup.wal_compression) != "none" ? { compression = var.backup.wal_compression } : {}
+  backup_data_compression = nonsensitive(var.backup.data_compression) != "none" ? { compression = var.backup.data_compression } : {}
+
   barman_plugin_name = "barman-cloud.cloudnative-pg.io"
   object_store_name  = "${var.cluster.name}-backup"
 

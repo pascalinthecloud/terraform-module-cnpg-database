@@ -64,6 +64,17 @@ run "extension_names_unique" {
   expect_failures = [var.databases]
 }
 
+run "database_names_unique" {
+  command = plan
+  variables {
+    databases = [
+      { name = "app", owner = "app_user", password = "password123" },
+      { name = "app", owner = "other_user", password = "password456" },
+    ]
+  }
+  expect_failures = [var.databases]
+}
+
 run "shared_owner_needs_one_password" {
   command = plan
   variables {
@@ -312,4 +323,40 @@ run "recovery_into_same_bucket_other_folder_is_valid" {
     recovery  = { enabled = true, source_server_name = "src", s3_bucket_name = "b", credentials_secret = "creds" }
     backup    = { enabled = true, s3_bucket_name = "b", s3_access_key_id = "k", s3_secret_access_key = "s" }
   }
+}
+
+run "recovery_target_name_needs_backup_id" {
+  command = plan
+  variables {
+    databases = []
+    recovery = {
+      enabled     = true, source_server_name = "src", s3_bucket_name = "b", credentials_secret = "creds"
+      target_name = "mark"
+    }
+  }
+  expect_failures = [var.recovery]
+}
+
+run "recovery_target_xid_needs_backup_id" {
+  command = plan
+  variables {
+    databases = []
+    recovery = {
+      enabled    = true, source_server_name = "src", s3_bucket_name = "b", credentials_secret = "creds"
+      target_xid = "750"
+    }
+  }
+  expect_failures = [var.recovery]
+}
+
+run "recovery_target_immediate_needs_backup_id" {
+  command = plan
+  variables {
+    databases = []
+    recovery = {
+      enabled          = true, source_server_name = "src", s3_bucket_name = "b", credentials_secret = "creds"
+      target_immediate = true
+    }
+  }
+  expect_failures = [var.recovery]
 }

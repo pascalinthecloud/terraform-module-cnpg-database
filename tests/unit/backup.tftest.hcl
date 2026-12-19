@@ -166,3 +166,31 @@ run "no_scheduled_backup" {
     error_message = "create_scheduled_backup = false must only skip the ScheduledBackup."
   }
 }
+
+run "compression_none_omitted_in_tree" {
+  command = plan
+  variables {
+    backup = {
+      enabled         = true, method = "barmanObjectStore", s3_bucket_name = "b", s3_access_key_id = "k", s3_secret_access_key = "s"
+      wal_compression = "none", data_compression = "none"
+    }
+  }
+  assert {
+    condition     = !contains(keys(kubernetes_manifest.cluster.manifest.spec.backup.barmanObjectStore.wal), "compression") && !contains(keys(kubernetes_manifest.cluster.manifest.spec.backup.barmanObjectStore.data), "compression")
+    error_message = "\"none\" must leave the compression key out: the CRD rejects it as a value."
+  }
+}
+
+run "compression_none_omitted_plugin" {
+  command = plan
+  variables {
+    backup = {
+      enabled         = true, method = "plugin", s3_bucket_name = "b", s3_access_key_id = "k", s3_secret_access_key = "s"
+      wal_compression = "none", data_compression = "none"
+    }
+  }
+  assert {
+    condition     = !contains(keys(kubernetes_manifest.object_store[0].manifest.spec.configuration.wal), "compression") && !contains(keys(kubernetes_manifest.object_store[0].manifest.spec.configuration.data), "compression")
+    error_message = "\"none\" must leave the compression key out: the CRD rejects it as a value."
+  }
+}

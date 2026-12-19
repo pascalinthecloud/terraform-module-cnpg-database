@@ -142,16 +142,14 @@ resource "kubernetes_manifest" "object_store" {
           }
         }
 
-        wal = {
-          compression = var.backup.wal_compression
+        wal = merge({
           maxParallel = 2
-        }
+        }, local.backup_wal_compression)
 
-        data = {
-          compression         = var.backup.data_compression
+        data = merge({
           jobs                = var.backup.jobs
           immediateCheckpoint = false
-        }
+        }, local.backup_data_compression)
       }
     }
   }

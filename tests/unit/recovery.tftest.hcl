@@ -115,11 +115,11 @@ run "pitr_immediate" {
   variables {
     recovery = {
       enabled          = true, source_server_name = "source", s3_bucket_name = "backups", credentials_secret = "creds"
-      target_immediate = true
+      target_immediate = true, backup_id = "20261113T000000"
     }
   }
   assert {
-    condition     = kubernetes_manifest.cluster.manifest.spec.bootstrap.recovery.recoveryTarget == { targetImmediate = true }
+    condition     = kubernetes_manifest.cluster.manifest.spec.bootstrap.recovery.recoveryTarget == { targetImmediate = true, backupID = "20261113T000000" }
     error_message = "target_immediate = true must map to targetImmediate."
   }
 }
