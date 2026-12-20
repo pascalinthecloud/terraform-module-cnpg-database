@@ -27,7 +27,7 @@ run "defaults" {
   assert {
     condition = length(setintersection(
       keys(kubernetes_manifest.cluster.manifest.spec),
-      ["backup", "plugins", "walStorage", "switchoverDelay", "imageName", "priorityClassName", "affinity", "externalClusters"]
+      ["backup", "plugins", "walStorage", "switchoverDelay", "smartShutdownTimeout", "imageName", "priorityClassName", "affinity", "externalClusters"]
     )) == 0
     error_message = "Unset optional settings must be omitted from spec."
   }
@@ -120,6 +120,28 @@ run "optional_settings_set" {
   assert {
     condition     = kubernetes_manifest.cluster.manifest.spec.instances == 3 && kubernetes_manifest.cluster.manifest.spec.storage.size == "5Gi"
     error_message = "instances/storage overrides not applied."
+  }
+}
+
+run "smart_shutdown_timeout_set" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", smart_shutdown_timeout = 30 }
+  }
+  assert {
+    condition     = kubernetes_manifest.cluster.manifest.spec.smartShutdownTimeout == 30
+    error_message = "smartShutdownTimeout not set."
+  }
+}
+
+run "smart_shutdown_timeout_zero_is_not_unset" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", smart_shutdown_timeout = 0 }
+  }
+  assert {
+    condition     = try(kubernetes_manifest.cluster.manifest.spec.smartShutdownTimeout == 0, false)
+    error_message = "smart_shutdown_timeout = 0 must reach the spec."
   }
 }
 

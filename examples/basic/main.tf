@@ -4,7 +4,7 @@ terraform {
   required_providers {
     kubernetes = {
       source  = "hashicorp/kubernetes"
-      version = ">= 2.0"
+      version = ">= 2.8"
     }
   }
 }
@@ -75,6 +75,7 @@ output "connection_port" {
 output "database_names" {
   description = "Names of the created databases"
   value       = module.example_app_database.database_names
+  sensitive   = true
 }
 
 output "connection_secret_names" {
@@ -92,9 +93,11 @@ output "connection_uris" {
 output "backup_enabled" {
   description = "Whether backups are configured"
   value       = module.example_app_database.backup_enabled
+  sensitive   = true
 }
 
 output "backup_destination" {
   description = "S3 destination for backups"
   value       = module.example_app_database.backup_destination_path
+  sensitive   = true
 }

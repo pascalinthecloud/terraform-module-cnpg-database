@@ -171,6 +171,11 @@ resource "kubernetes_manifest" "cluster" {
       # While it runs, a wedged old primary holds the primary lease and blocks the
       # failover target from promoting.
       var.cluster.switchover_delay != null ? { switchoverDelay = var.cluster.switchover_delay } : {},
+      # spec.smartShutdownTimeout: omitted unless set; 0 is a real value (skip the smart
+      # shutdown). CNPG writes its default into the spec once, at creation, so clusters
+      # created before 1.31 keep 180 until it is set here. Changing it does not restart
+      # the instances: it is only read when one is stopped.
+      var.cluster.smart_shutdown_timeout != null ? { smartShutdownTimeout = var.cluster.smart_shutdown_timeout } : {},
       # spec.imageName: omitted unless set, so CNPG picks its default. That default
       # is written once, at creation: operator upgrades never move an existing
       # cluster to a newer PostgreSQL minor, so pin it to control minor upgrades.
