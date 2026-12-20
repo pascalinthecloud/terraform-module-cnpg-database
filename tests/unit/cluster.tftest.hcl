@@ -156,6 +156,32 @@ run "wal_timeouts_independent" {
   }
 }
 
+run "postgresql_parameters_merged" {
+  command = plan
+  variables {
+    cluster = {
+      name                            = "unit"
+      namespace                       = "unit"
+      postgresql_wal_sender_timeout   = "30s"
+      postgresql_wal_receiver_timeout = "45s"
+      postgresql_parameters = {
+        "pg_stat_statements.track" = "top"
+        track_io_timing            = "on"
+      }
+    }
+  }
+  assert {
+    condition     = kubernetes_manifest.cluster.manifest.spec.postgresql.parameters["pg_stat_statements.track"] == "top" && kubernetes_manifest.cluster.manifest.spec.postgresql.parameters["track_io_timing"] == "on"
+    error_message = "postgresql_parameters not passed to spec.postgresql.parameters."
+  }
+  # Every setting of the module is set here, so this also pins the list of names that
+  # postgresql_parameters rejects: a new setting must be added to it.
+  assert {
+    condition     = setsubtract(keys(kubernetes_manifest.cluster.manifest.spec.postgresql.parameters), ["pg_stat_statements.track", "track_io_timing"]) == toset(local.postgresql_module_parameters)
+    error_message = "local.postgresql_module_parameters must list exactly the parameters the module sets itself."
+  }
+}
+
 run "wal_storage_size_only" {
   command = plan
   variables {

@@ -175,6 +175,47 @@ run "affinity_type_enum" {
   expect_failures = [var.cluster]
 }
 
+run "postgresql_parameters_reject_module_setting" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", postgresql_parameters = { work_mem = "8MB" } }
+  }
+  expect_failures = [var.cluster]
+}
+
+# Also rejected while the setting itself is unset.
+run "postgresql_parameters_reject_wal_timeout" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", postgresql_parameters = { wal_sender_timeout = "30s" } }
+  }
+  expect_failures = [var.cluster]
+}
+
+run "postgresql_parameters_reject_cnpg_managed" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", postgresql_parameters = { shared_preload_libraries = "pg_stat_statements" } }
+  }
+  expect_failures = [var.cluster]
+}
+
+run "postgresql_parameters_ignore_case" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", postgresql_parameters = { Work_Mem = "8MB" } }
+  }
+  expect_failures = [var.cluster]
+}
+
+run "postgresql_parameters_reject_null_value" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", postgresql_parameters = { track_io_timing = null } }
+  }
+  expect_failures = [var.cluster]
+}
+
 # --- backup -------------------------------------------------------------------
 
 run "backup_requires_bucket_and_keys" {
