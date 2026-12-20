@@ -16,7 +16,12 @@ Terraform module for creating PostgreSQL databases in CloudNative-PG clusters wi
 
 ## Prerequisites
 
-- CloudNative-PG operator installed in your Kubernetes cluster
+- CloudNative-PG operator 1.25 or later installed in your Kubernetes cluster (1.26 or later
+  for `databases[].extensions`)
+- For `backup.method = "plugin"`: the
+  [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/)
+- For `cluster.pod_monitor_labels`: the PodMonitor CRD of the Prometheus Operator. Without
+  these labels the CRD is optional: CloudNativePG skips its own PodMonitor if it is missing
 
 ## Usage
 
@@ -448,7 +453,7 @@ This module supports S3-based backups using CloudNativePG's Barman integration.
 - **Continuous WAL Archiving**: Write-Ahead Logs continuously archived to S3
 - **Scheduled Backups**: Automated backups based on cron schedule
 - **Retention Policies**: Automatic cleanup of old backups
-- **Compression**: Configurable compression (gzip, bzip2, snappy)
+- **Compression**: Configurable compression (gzip, bzip2, snappy) or none
 - **PITR**: Point-in-Time Recovery support
 
 ### Backup Configuration
@@ -458,16 +463,17 @@ The `backup` object accepts the following properties:
 | Property | Description | Default | Required |
 |----------|-------------|---------|----------|
 | `enabled` | Enable S3 backups | `false` | No |
+| `method` | `"barmanObjectStore"` (in-tree, removed in CloudNativePG 1.32) or `"plugin"` (Barman Cloud Plugin) | `"barmanObjectStore"` | No |
 | `s3_endpoint_url` | S3 endpoint URL (empty for AWS S3) | `""` | When enabled |
 | `s3_bucket_name` | S3 bucket name | `""` | When enabled |
 | `s3_access_key_id` | S3 access key ID | `""` | When enabled |
 | `s3_secret_access_key` | S3 secret access key | `""` | When enabled |
 | `retention_policy` | Retention policy (e.g., "30d") | `"30d"` | No |
 | `schedule` | 6-field cron schedule (leading seconds) | `"0 0 2 * * *"` | No |
-| `wal_compression` | WAL compression algorithm | `"gzip"` | No |
-| `data_compression` | Data compression algorithm | `"gzip"` | No |
-| `jobs` | Parallel backup jobs | `2` | No |
-| `target` | Backup target instance | `"prefer-standby"` | No |
+| `wal_compression` | WAL compression: `gzip`, `bzip2`, `snappy` or `none` | `"gzip"` | No |
+| `data_compression` | Data compression: `gzip`, `bzip2`, `snappy` or `none` | `"gzip"` | No |
+| `jobs` | Parallel backup jobs (1 to 8) | `2` | No |
+| `target` | Backup target instance: `primary` or `prefer-standby` | `"prefer-standby"` | No |
 | `create_scheduled_backup` | Create ScheduledBackup resource | `true` | No |
 | `immediate` | Take immediate backup on creation | `false` | No |
 
@@ -478,7 +484,8 @@ When `backup.enabled = true`, the module creates:
 1. **Kubernetes Secret**: Stores S3 credentials securely
 2. **RBAC Role**: Allows cluster service account to read backup credentials
 3. **RBAC RoleBinding**: Binds the role to the cluster's service account
-4. **Cluster Backup Config**: Configures Barman object store in cluster spec
+4. **Backup Config**: the Barman object store in the cluster spec, or with `method = "plugin"` an
+   `ObjectStore` resource and the plugin entry in the cluster spec
 5. **ScheduledBackup Resource**: Creates automated backup schedule (if `create_scheduled_backup = true`)
 
 ### Backup Schedule Examples
@@ -547,7 +554,7 @@ for backups taken with the plugin. CloudNativePG 1.32 removes that support.
 
 ```hcl
 module "restore" {
-  source = "github.com/pascalinthecloud/terraform-module-cnpg-database?ref=v0.2.0"
+  source = "github.com/pascalinthecloud/terraform-module-cnpg-database?ref=v0.6.0"
 
   # No Database objects and no managed roles: the restored data already carries
   # the source cluster's databases, owners and passwords.
@@ -647,8 +654,9 @@ env:
 ## How It Works
 
 1. **Password Secret**: Creates a `kubernetes.io/basic-auth` secret with the `cnpg.io/reload` label for hot password updates
-2. **Database CRD**: Creates a CloudNative-PG Database resource that triggers database creation
-3. **Connection Secret**: Optionally creates a connection details secret for application use
+2. **Cluster**: Creates the CloudNative-PG `Cluster` with one managed role per database owner
+3. **Database**: Creates a CloudNative-PG `Database` resource per database, which triggers its creation
+4. **Connection Secret**: Optionally creates a connection details secret for application use
 
 The CloudNative-PG operator reconciles the managed role in the cluster and creates the database with the specified owner.
 
