@@ -113,9 +113,10 @@ variable "cluster" {
     postgresql_work_mem                     = optional(string, "2621kB")
     postgresql_min_wal_size                 = optional(string, "512MB")
     postgresql_max_wal_size                 = optional(string, "2GB")
-    postgresql_max_slot_wal_keep_size       = optional(string, "10GB") # Cap WAL kept for an inactive replication slot; -1 (unlimited) lets a down replica fill the primary and halt it
-    postgresql_wal_sender_timeout           = optional(string)         # wal_sender_timeout: primary drops a standby connection that sends no reply for this long; null = CNPG default (5s). Reload only, no restart
-    postgresql_wal_receiver_timeout         = optional(string)         # wal_receiver_timeout: standby drops a primary connection that sends nothing for this long; null = CNPG default (5s). Raising it can delay failover: CNPG waits for all WAL receivers to stop. Reload only, no restart
+    postgresql_max_slot_wal_keep_size       = optional(string, "10GB")  # Cap WAL kept for an inactive replication slot; -1 (unlimited) lets a down replica fill the primary and halt it
+    postgresql_wal_sender_timeout           = optional(string)          # wal_sender_timeout: primary drops a standby connection that sends no reply for this long; null = CNPG default (5s). Reload only, no restart
+    postgresql_wal_receiver_timeout         = optional(string)          # wal_receiver_timeout: standby drops a primary connection that sends nothing for this long; null = CNPG default (5s). Raising it can delay failover: CNPG waits for all WAL receivers to stop. Reload only, no restart
+    postgresql_parameters                   = optional(map(string), {}) # any other PostgreSQL parameter, e.g. { "pg_stat_statements.track" = "top" }; not for the postgresql_* settings above or parameters CNPG manages itself
     bootstrap_database                      = optional(string, "postgres")
     bootstrap_owner                         = optional(string, "postgres")
     enable_pod_monitor                      = optional(bool, true)
@@ -160,6 +161,22 @@ variable "cluster" {
   validation {
     condition     = var.cluster.affinity == null ? true : contains(["preferred", "required"], coalesce(var.cluster.affinity.pod_anti_affinity_type, "preferred"))
     error_message = "affinity.pod_anti_affinity_type must be \"preferred\" or \"required\" (or null for the CNPG default)."
+  }
+
+  # lower(): PostgreSQL parameter names are case-insensitive, CNPG's own check is not.
+  validation {
+    condition     = length(setintersection([for k in keys(var.cluster.postgresql_parameters) : lower(k)], local.postgresql_module_parameters)) == 0
+    error_message = "postgresql_parameters must not contain parameters that have their own cluster.postgresql_* setting, use that instead: ${join(", ", setintersection([for k in keys(var.cluster.postgresql_parameters) : lower(k)], local.postgresql_module_parameters))}."
+  }
+
+  validation {
+    condition     = length(setintersection([for k in keys(var.cluster.postgresql_parameters) : lower(k)], local.postgresql_fixed_parameters)) == 0
+    error_message = "postgresql_parameters must not contain parameters that CloudNativePG manages itself: ${join(", ", setintersection([for k in keys(var.cluster.postgresql_parameters) : lower(k)], local.postgresql_fixed_parameters))}."
+  }
+
+  validation {
+    condition     = alltrue([for v in values(var.cluster.postgresql_parameters) : v != null])
+    error_message = "postgresql_parameters must not contain null values: leave the parameter out instead."
   }
 
   validation {

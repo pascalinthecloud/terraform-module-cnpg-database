@@ -71,6 +71,9 @@ resource "kubernetes_manifest" "cluster" {
           # CNPG promotes a standby only once all WAL receivers have stopped.
           var.cluster.postgresql_wal_sender_timeout != null ? { wal_sender_timeout = var.cluster.postgresql_wal_sender_timeout } : {},
           var.cluster.postgresql_wal_receiver_timeout != null ? { wal_receiver_timeout = var.cluster.postgresql_wal_receiver_timeout } : {},
+          # Everything else. The validation of var.cluster keeps this from overriding
+          # a parameter set above.
+          var.cluster.postgresql_parameters,
         )
       }
 
