@@ -133,6 +133,22 @@ run "switchover_delay_positive" {
   expect_failures = [var.cluster]
 }
 
+run "smart_shutdown_timeout_not_negative" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", smart_shutdown_timeout = -1 }
+  }
+  expect_failures = [var.cluster]
+}
+
+run "smart_shutdown_timeout_whole_seconds" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", smart_shutdown_timeout = 1.5 }
+  }
+  expect_failures = [var.cluster]
+}
+
 run "image_name_needs_tag" {
   command = plan
   variables {

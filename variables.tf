@@ -122,6 +122,7 @@ variable "cluster" {
     enable_pod_monitor                      = optional(bool, true)
     pod_monitor_labels                      = optional(map(string), {})
     switchover_delay                        = optional(number) # spec.switchoverDelay: seconds the old primary gets to shut down on a switchover/failover; null = CNPG default (3600)
+    smart_shutdown_timeout                  = optional(number) # spec.smartShutdownTimeout: seconds to wait for clients to disconnect before the fast shutdown, 0 = do not wait; null = CNPG default at creation (0 since CNPG 1.31, 180 before), existing clusters keep theirs. No restart
     image_name                              = optional(string) # spec.imageName: PostgreSQL operand image, e.g. ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie; null = CNPG default, fixed at creation
     priority_class_name                     = optional(string) # spec.priorityClassName for the instance pods; null = no class (priority 0)
     # spec.walStorage: separate volume for WAL. null = WAL stays on the data volume. Cannot be removed once set.
@@ -151,6 +152,11 @@ variable "cluster" {
   validation {
     condition     = var.cluster.switchover_delay == null ? true : var.cluster.switchover_delay > 0
     error_message = "switchover_delay must be a positive number of seconds (or null for the CNPG default)."
+  }
+
+  validation {
+    condition     = var.cluster.smart_shutdown_timeout == null ? true : var.cluster.smart_shutdown_timeout >= 0 && floor(var.cluster.smart_shutdown_timeout) == var.cluster.smart_shutdown_timeout
+    error_message = "smart_shutdown_timeout must be a whole number of seconds, 0 or more (or null for the CNPG default)."
   }
 
   validation {
