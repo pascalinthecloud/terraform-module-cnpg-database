@@ -27,7 +27,7 @@ run "defaults" {
   assert {
     condition = length(setintersection(
       keys(kubernetes_manifest.cluster.manifest.spec),
-      ["backup", "plugins", "switchoverDelay", "imageName", "priorityClassName", "affinity", "externalClusters"]
+      ["backup", "plugins", "walStorage", "switchoverDelay", "imageName", "priorityClassName", "affinity", "externalClusters"]
     )) == 0
     error_message = "Unset optional settings must be omitted from spec."
   }
@@ -153,6 +153,32 @@ run "wal_timeouts_independent" {
   assert {
     condition     = kubernetes_manifest.cluster.manifest.spec.postgresql.parameters.wal_sender_timeout == "30s" && !contains(keys(kubernetes_manifest.cluster.manifest.spec.postgresql.parameters), "wal_receiver_timeout")
     error_message = "Setting only one timeout must leave the other one out."
+  }
+}
+
+run "wal_storage_size_only" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", storage_class = "standard", wal_storage = { size = "20Gi" } }
+  }
+  assert {
+    condition     = kubernetes_manifest.cluster.manifest.spec.walStorage == { storageClass = "standard", size = "20Gi", resizeInUseVolumes = true }
+    error_message = "wal_storage without a class must use the cluster's storage_class."
+  }
+  assert {
+    condition     = kubernetes_manifest.cluster.manifest.spec.storage.size == "10Gi"
+    error_message = "wal_storage must not change the data volume."
+  }
+}
+
+run "wal_storage_own_class" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "unit", storage_class = "standard", wal_storage = { size = "20Gi", storage_class = "fast" } }
+  }
+  assert {
+    condition     = kubernetes_manifest.cluster.manifest.spec.walStorage == { storageClass = "fast", size = "20Gi", resizeInUseVolumes = true } && kubernetes_manifest.cluster.manifest.spec.storage.storageClass == "standard"
+    error_message = "wal_storage.storage_class must apply to the WAL volume only."
   }
 }
 
