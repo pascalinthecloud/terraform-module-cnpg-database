@@ -45,6 +45,24 @@ make test-integration RUN=TestOperatorUpgrade OPERATOR_UPGRADE_TO=1.31.0
 
 The versions of the test environment are pinned in [tests/versions.sh](https://github.com/pascalinthecloud/terraform-module-cnpg-database/blob/main/tests/versions.sh).
 
+## Documentation
+
+The site in `docs/` is built with [Astro Starlight](https://starlight.astro.build/). Preview it locally:
+
+```sh
+cd docs
+npm ci
+npm run dev
+```
+
+The [Inputs](../reference/inputs/) and [Outputs](../reference/outputs/) pages are written by hand. A check compares them with the module: every input field and output must be listed with the right type and sensitivity, and nothing that no longer exists. Run it after changing `variables.tf` or `outputs.tf`:
+
+```sh
+make docs-check
+```
+
 ## CI
 
 [The test workflow](https://github.com/pascalinthecloud/terraform-module-cnpg-database/blob/main/.github/workflows/tests.yaml) runs the unit tests with Terraform and OpenTofu, and the integration tests against the last two CloudNativePG minor releases, an operator upgrade between them, and the oldest supported Terraform and Kubernetes provider versions.
+
+[The docs workflow](https://github.com/pascalinthecloud/terraform-module-cnpg-database/blob/main/.github/workflows/docs.yaml) runs the reference check and builds the site on pull requests, and deploys it from `main`.
