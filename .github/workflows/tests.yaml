@@ -33,15 +33,15 @@ jobs:
           - { binary: tofu, version: 1.13.1 }
           - { binary: tofu, version: 1.9.0 }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
         if: matrix.binary == 'terraform'
         with:
           terraform_version: ${{ matrix.version }}
           terraform_wrapper: false
 
-      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
         if: matrix.binary == 'tofu'
         with:
           tofu_version: ${{ matrix.version }}
@@ -72,16 +72,16 @@ jobs:
       # Empty = the newest release
       KUBERNETES_PROVIDER_VERSION: ${{ matrix.provider != 'latest' && matrix.provider || '' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # tags, for the upgrade-from-last-release test
 
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: tests/integration/go.mod
           cache-dependency-path: tests/integration/go.sum
 
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
         with:
           terraform_version: ${{ matrix.terraform }}
           terraform_wrapper: false # Terratest reads the raw output
@@ -104,7 +104,7 @@ jobs:
         if: failure()
         run: tests/kind/dump.sh "$RUNNER_TEMP/diagnostics"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: diagnostics-cnpg-${{ matrix.cnpg }}-provider-${{ matrix.provider }}
