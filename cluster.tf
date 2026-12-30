@@ -44,7 +44,7 @@ resource "kubernetes_manifest" "cluster" {
       }
 
       # PostgreSQL configuration
-      postgresql = {
+      postgresql = merge({
         parameters = merge(
           {
             max_connections              = var.cluster.postgresql_max_connections
@@ -75,7 +75,11 @@ resource "kubernetes_manifest" "cluster" {
           # a parameter set above.
           var.cluster.postgresql_parameters,
         )
-      }
+        },
+        # Omitted when empty, so clusters without such rules get no diff.
+        length(local.pg_hba) > 0 ? { pg_hba = local.pg_hba } : {},
+        length(var.cluster.postgresql_pg_ident) > 0 ? { pg_ident = var.cluster.postgresql_pg_ident } : {},
+      )
 
       # Monitoring
       # When custom pod_monitor_labels are set, disable the auto-generated PodMonitor
@@ -84,9 +88,11 @@ resource "kubernetes_manifest" "cluster" {
         enablePodMonitor = length(var.cluster.pod_monitor_labels) > 0 ? false : var.cluster.enable_pod_monitor
       }
 
-      # Managed roles - define users based on distinct database owners
+      # Managed roles - define users based on distinct database owners. Owners that log in
+      # with a certificate are DatabaseRole objects instead (roles.tf); listed here as
+      # well, CNPG would ignore the DatabaseRole.
       managed = {
-        roles = [for owner in distinct([for db in local.databases_for_iteration : db.owner]) : {
+        roles = [for owner in local.password_owners : {
           name    = owner
           ensure  = "present"
           login   = true
@@ -94,7 +100,7 @@ resource "kubernetes_manifest" "cluster" {
           passwordSecret = {
             # Use the first database name associated with this owner.
             # This is safe because 'owner' comes from the databases list, so at least one database exists per owner.
-            name = "${element([for db in local.databases_for_iteration : db.name if db.owner == owner], 0)}-user-password"
+            name = "${element([for db in local.password_databases : db.name if db.owner == owner], 0)}-user-password"
           }
         }]
       }

@@ -1,13 +1,15 @@
 variable "databases" {
   description = <<-EOT
-    List of databases to create. Each object must have name, owner, password, and database_reclaim_policy.
+    List of databases to create. Each object must have name and owner, plus a password unless
+    authentication is "certificate".
     If the list is empty, the cluster will be created with no managed database users.
     Users can manually add roles to the cluster or add databases through this module later.
   EOT
   type = list(object({
     name                        = string
     owner                       = string
-    password                    = string
+    password                    = optional(string)             # required with authentication = "password", must be unset with "certificate"
+    authentication              = optional(string, "password") # "password", or "certificate": CNPG issues a TLS client certificate for the owner (needs CNPG 1.30)
     database_reclaim_policy     = optional(string, "retain")
     pg_database_name            = optional(string, "")
     create_connection_secret    = optional(bool, true)
@@ -44,9 +46,46 @@ variable "databases" {
   validation {
     condition = alltrue([
       for db in var.databases :
-      length(db.password) >= 8
+      contains(["password", "certificate"], db.authentication)
     ])
-    error_message = "Each database.password must be at least 8 characters long."
+    error_message = "Each database.authentication must be either \"password\" or \"certificate\"."
+  }
+
+  validation {
+    condition = alltrue([
+      for db in var.databases :
+      db.authentication == "certificate" || length(db.password == null ? "" : db.password) >= 8
+    ])
+    error_message = "Each database.password must be at least 8 characters long (leave it out only with authentication = \"certificate\")."
+  }
+
+  validation {
+    condition = alltrue([
+      for db in var.databases :
+      db.authentication != "certificate" || db.password == null
+    ])
+    error_message = "A database with authentication = \"certificate\" must not have a password: its owner can only log in with the certificate."
+  }
+
+  # Authentication belongs to the role, not to the database.
+  validation {
+    condition = alltrue([
+      for owner in distinct([for db in var.databases : db.owner]) :
+      length(distinct([for db in var.databases : db.authentication if db.owner == owner])) == 1
+    ])
+    error_message = "All databases of the same owner must use the same authentication: the owner is one PostgreSQL role."
+  }
+
+  # The DatabaseRole object is named after the owner, in lowercase and with hyphens.
+  validation {
+    condition = alltrue([
+      for owner in distinct([for db in var.databases : db.owner if db.authentication == "certificate"]) :
+      can(regex("[A-Za-z0-9]", owner)) && length([
+        for other in distinct([for db in var.databases : db.owner if db.authentication == "certificate"]) :
+        other if trim(lower(replace(other, "_", "-")), "-") == trim(lower(replace(owner, "_", "-")), "-")
+      ]) == 1
+    ])
+    error_message = "Owners with authentication = \"certificate\" must contain a letter or digit and must differ in more than upper/lower case and leading or trailing underscores: their Kubernetes objects are named after them."
   }
 
   validation {
@@ -113,10 +152,13 @@ variable "cluster" {
     postgresql_work_mem                     = optional(string, "2621kB")
     postgresql_min_wal_size                 = optional(string, "512MB")
     postgresql_max_wal_size                 = optional(string, "2GB")
-    postgresql_max_slot_wal_keep_size       = optional(string, "10GB")  # Cap WAL kept for an inactive replication slot; -1 (unlimited) lets a down replica fill the primary and halt it
-    postgresql_wal_sender_timeout           = optional(string)          # wal_sender_timeout: primary drops a standby connection that sends no reply for this long; null = CNPG default (5s). Reload only, no restart
-    postgresql_wal_receiver_timeout         = optional(string)          # wal_receiver_timeout: standby drops a primary connection that sends nothing for this long; null = CNPG default (5s). Raising it can delay failover: CNPG waits for all WAL receivers to stop. Reload only, no restart
-    postgresql_parameters                   = optional(map(string), {}) # any other PostgreSQL parameter, e.g. { "pg_stat_statements.track" = "top" }; not for the postgresql_* settings above or parameters CNPG manages itself
+    postgresql_max_slot_wal_keep_size       = optional(string, "10GB")   # Cap WAL kept for an inactive replication slot; -1 (unlimited) lets a down replica fill the primary and halt it
+    postgresql_wal_sender_timeout           = optional(string)           # wal_sender_timeout: primary drops a standby connection that sends no reply for this long; null = CNPG default (5s). Reload only, no restart
+    postgresql_wal_receiver_timeout         = optional(string)           # wal_receiver_timeout: standby drops a primary connection that sends nothing for this long; null = CNPG default (5s). Raising it can delay failover: CNPG waits for all WAL receivers to stop. Reload only, no restart
+    postgresql_parameters                   = optional(map(string), {})  # any other PostgreSQL parameter, e.g. { "pg_stat_statements.track" = "top" }; not for the postgresql_* settings above or parameters CNPG manages itself
+    postgresql_pg_hba                       = optional(list(string), []) # spec.postgresql.pg_hba: client authentication rules, first match wins. Placed after the rules the module adds for certificate owners, before CNPG's default (password for everyone). Reload only, no restart
+    postgresql_pg_ident                     = optional(list(string), []) # spec.postgresql.pg_ident: user name maps for pg_hba rules with map=... Reload only, no restart
+    client_certificate_sync                 = optional(bool, false)      # copy the client certificates to connection_secret_namespace with the External Secrets Operator, which must be installed
     bootstrap_database                      = optional(string, "postgres")
     bootstrap_owner                         = optional(string, "postgres")
     enable_pod_monitor                      = optional(bool, true)

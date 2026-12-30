@@ -1,7 +1,7 @@
 # Create databases from the list
 resource "kubernetes_manifest" "database" {
   for_each   = { for db in local.databases_for_iteration : db.name => db }
-  depends_on = [kubernetes_manifest.cluster]
+  depends_on = [kubernetes_manifest.cluster, kubernetes_manifest.database_role]
 
   manifest = {
     apiVersion = "postgresql.cnpg.io/v1"
