@@ -16,7 +16,7 @@ resource "kubernetes_manifest" "database" {
         cluster = {
           name = var.cluster.name
         }
-        name                  = each.value.pg_database_name != null && each.value.pg_database_name != "" ? each.value.pg_database_name : replace(each.value.name, "-", "_")
+        name                  = local.pg_database_names[each.key]
         owner                 = each.value.owner
         databaseReclaimPolicy = each.value.database_reclaim_policy
       },

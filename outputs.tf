@@ -1,7 +1,7 @@
 
 output "database_names" {
   description = "Names of the created databases in PostgreSQL"
-  value       = [for db in var.databases : db.pg_database_name != null && db.pg_database_name != "" ? db.pg_database_name : replace(db.name, "-", "_")]
+  value       = [for db in local.databases_for_iteration : local.pg_database_names[db.name]]
   sensitive   = true
 }
 

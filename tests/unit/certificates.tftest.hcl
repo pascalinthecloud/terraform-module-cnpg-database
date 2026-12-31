@@ -39,8 +39,8 @@ run "certificate_owner" {
     error_message = "One DatabaseRole per certificate owner, also with several databases."
   }
   assert {
-    condition     = kubernetes_manifest.database_role["orders_user"].manifest.metadata.name == "unit-orders-user" && kubernetes_manifest.database_role["orders_user"].manifest.spec.name == "orders_user"
-    error_message = "DatabaseRole must be named <cluster>-<owner>, and keep the owner as role name."
+    condition     = kubernetes_manifest.database_role["orders_user"].manifest.metadata.name == "unit.orders-user" && kubernetes_manifest.database_role["orders_user"].manifest.spec.name == "orders_user"
+    error_message = "DatabaseRole must be named <cluster>.<owner>, and keep the owner as role name."
   }
   assert {
     condition     = kubernetes_manifest.database_role["orders_user"].manifest.spec.clientCertificate.enabled && kubernetes_manifest.database_role["orders_user"].manifest.spec.disablePassword
@@ -85,8 +85,8 @@ run "sync_is_off_by_default" {
   }
   assert {
     condition = output.client_certificate_secrets == {
-      orders          = { name = "unit-orders-user-client-cert", namespace = "unit" }
-      "order-archive" = { name = "unit-orders-user-client-cert", namespace = "unit" }
+      orders          = { name = "unit.orders-user-client-cert", namespace = "unit" }
+      "order-archive" = { name = "unit.orders-user-client-cert", namespace = "unit" }
     }
     error_message = "Without sync, the output must point to the secret CNPG creates."
   }
@@ -116,9 +116,25 @@ run "sync" {
   assert {
     condition = output.client_certificate_secrets == {
       orders          = { name = "orders-client-cert", namespace = "shop" }
-      "order-archive" = { name = "unit-orders-user-client-cert", namespace = "unit" }
+      "order-archive" = { name = "unit.orders-user-client-cert", namespace = "unit" }
     }
     error_message = "With sync, the output must point to the copy."
+  }
+}
+
+# Clusters of the same name in different namespaces can sync to one application namespace.
+run "sync_names_are_unique_in_the_application_namespace" {
+  command = plan
+  variables {
+    cluster = { name = "unit", namespace = "team-a", client_certificate_sync = true }
+  }
+  assert {
+    condition     = kubernetes_manifest.certificate_sync_role["shop"].manifest.metadata.name == "team-a.unit-client-cert-sync" && kubernetes_manifest.certificate_sync_role_binding["shop"].manifest.metadata.name == "team-a.unit-client-cert-sync"
+    error_message = "Role and RoleBinding in the application namespace must carry the cluster namespace."
+  }
+  assert {
+    condition     = kubernetes_manifest.certificate_sync_role_binding["shop"].manifest.roleRef.name == kubernetes_manifest.certificate_sync_role["shop"].manifest.metadata.name && kubernetes_manifest.certificate_sync_role_binding["shop"].manifest.subjects[0].name == kubernetes_manifest.certificate_sync_service_account[0].manifest.metadata.name
+    error_message = "The RoleBinding must connect the Role to the service account."
   }
 }
 

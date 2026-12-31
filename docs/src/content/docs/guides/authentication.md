@@ -38,7 +38,7 @@ The certificate is mandatory for that owner, on every database of the cluster:
 
 | Secret | Namespace | Keys |
 | --- | --- | --- |
-| `<cluster>-<owner>-client-cert` | cluster namespace | `tls.crt`, `tls.key` |
+| `<cluster>.<owner>-client-cert` | cluster namespace | `tls.crt`, `tls.key` |
 | `<cluster>-ca` | cluster namespace | `ca.crt` to verify the server, and the CA's private key `ca.key` |
 | `<name>-db-connection` | `connection_secret_namespace` | `host`, `port`, `database`, `username`, `uri`; no `password` |
 
@@ -82,7 +82,7 @@ spec:
         defaultMode: 0440
         sources:
           - secret:
-              name: shared-postgres-orders-user-client-cert
+              name: shared-postgres.orders-user-client-cert
           - secret:
               name: shared-postgres-ca
               items:

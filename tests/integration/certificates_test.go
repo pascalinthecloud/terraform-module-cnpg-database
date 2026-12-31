@@ -125,7 +125,7 @@ func TestClientCertificates(t *testing.T) {
 		waitDatabaseApplied(t, ns, d)
 	}
 
-	shopCert, localCert, ca := name+"-shop-user-client-cert", name+"-local-user-client-cert", name+"-ca"
+	shopCert, localCert, ca := name+".shop-user-client-cert", name+".local-user-client-cert", name+"-ca"
 	waitSecret(t, ns, shopCert, "tls.crt", "tls.key")
 	waitSecret(t, ns, localCert, "tls.crt", "tls.key")
 	waitSecret(t, appsNs, "shop-client-cert", "tls.crt", "tls.key", "ca.crt")
@@ -256,7 +256,7 @@ func TestSwitchAuthentication(t *testing.T) {
 
 	vars["databases"] = []any{certDB("app", "app_user", nil)}
 	s.apply(vars)
-	cert := name + "-app-user-client-cert"
+	cert := name + ".app-user-client-cert"
 	waitSecret(t, ns, cert, "tls.crt", "tls.key")
 	eventuallySQL(t, ns, name, "postgres", hasPassword, "f")
 	eventuallySQL(t, ns, name, "postgres", "select count(*) from pg_hba_file_rules where auth_method = 'cert' and 'app_user' = any(user_name)", "1")

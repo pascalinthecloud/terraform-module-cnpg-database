@@ -34,7 +34,7 @@ resource "kubernetes_manifest" "certificate_sync_role" {
     apiVersion = "rbac.authorization.k8s.io/v1"
     kind       = "Role"
     metadata = merge({
-      name      = local.certificate_sync_name
+      name      = local.certificate_sync_remote_name
       namespace = each.value
     }, local.manifest_labels)
     rules = [
@@ -62,13 +62,13 @@ resource "kubernetes_manifest" "certificate_sync_role_binding" {
     apiVersion = "rbac.authorization.k8s.io/v1"
     kind       = "RoleBinding"
     metadata = merge({
-      name      = local.certificate_sync_name
+      name      = local.certificate_sync_remote_name
       namespace = each.value
     }, local.manifest_labels)
     roleRef = {
       apiGroup = "rbac.authorization.k8s.io"
       kind     = "Role"
-      name     = local.certificate_sync_name
+      name     = local.certificate_sync_remote_name
     }
     subjects = [{
       kind      = "ServiceAccount"

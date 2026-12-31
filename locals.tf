@@ -38,10 +38,12 @@ locals {
 
   # Owner => DatabaseRole name. Named after the owner, not after its first database, so
   # reordering var.databases does not replace the role and its certificate. Prefixed with
-  # the cluster name because clusters in one namespace can have owners of the same name.
+  # the cluster name because clusters in one namespace can have owners of the same name,
+  # with a dot, which neither part can contain: with a hyphen, owner "a_b" of cluster "pg"
+  # and owner "b" of cluster "pg-a" would get the same name.
   certificate_roles = {
     for owner in distinct([for db in local.certificate_databases : db.owner]) :
-    owner => "${var.cluster.name}-${trim(lower(replace(owner, "_", "-")), "-")}"
+    owner => "${var.cluster.name}.${trim(lower(replace(owner, "_", "-")), "-")}"
   }
 
   # Rules that make the certificate mandatory. They cover every database, not only the
@@ -63,6 +65,9 @@ locals {
   }
   certificate_sync_namespaces = toset([for db in local.certificate_sync_databases : db.connection_secret_namespace])
   certificate_sync_name       = "${var.cluster.name}-client-cert-sync"
+  # In the application namespaces: clusters of the same name in different namespaces can
+  # sync to the same one.
+  certificate_sync_remote_name = "${var.cluster.namespace}.${local.certificate_sync_name}"
 
   # Backup mode. nonsensitive() because var.backup is sensitive (it carries S3 keys)
   # and these booleans drive count/conditionals; they contain no secret material.
