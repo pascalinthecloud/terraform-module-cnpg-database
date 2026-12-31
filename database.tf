@@ -1,7 +1,7 @@
 # Create databases from the list
 resource "kubernetes_manifest" "database" {
   for_each   = { for db in local.databases_for_iteration : db.name => db }
-  depends_on = [kubernetes_manifest.cluster]
+  depends_on = [kubernetes_manifest.cluster, kubernetes_manifest.database_role]
 
   manifest = {
     apiVersion = "postgresql.cnpg.io/v1"
@@ -16,7 +16,7 @@ resource "kubernetes_manifest" "database" {
         cluster = {
           name = var.cluster.name
         }
-        name                  = each.value.pg_database_name != null && each.value.pg_database_name != "" ? each.value.pg_database_name : replace(each.value.name, "-", "_")
+        name                  = local.pg_database_names[each.key]
         owner                 = each.value.owner
         databaseReclaimPolicy = each.value.database_reclaim_policy
       },

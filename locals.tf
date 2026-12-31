@@ -9,6 +9,66 @@ locals {
   # Note: The passwords remain sensitive when used in the secret data blocks
   databases_for_iteration = nonsensitive(var.databases)
 
+  # Name of each database in PostgreSQL
+  pg_database_names = {
+    for db in local.databases_for_iteration : db.name =>
+    db.pg_database_name != null && db.pg_database_name != "" ? db.pg_database_name : replace(db.name, "-", "_")
+  }
+
+  # The password is percent-encoded: '@', ':', '/', '#', '?' or '%' in it would
+  # otherwise break the URI. urlencode() writes a space as '+', which libpq reads
+  # as a literal plus, so spaces become %20 (a real '+' is already %2B by then).
+  # With a certificate the URI has no password; the client adds the paths of its
+  # certificate files (sslcert, sslkey, sslrootcert).
+  connection_uris = {
+    for db in local.databases_for_iteration : db.name => join("", [
+      "postgresql://${db.owner}",
+      db.authentication == "password" ? ":${replace(urlencode(db.password), "+", "%20")}" : "",
+      "@${var.cluster.name}-rw.${var.cluster.namespace}.svc.cluster.local:5432/${local.pg_database_names[db.name]}",
+      db.authentication == "certificate" ? "?sslmode=verify-full" : "",
+    ])
+  }
+
+  # Authentication belongs to the owner's role. Password owners are inline managed roles
+  # of the Cluster, certificate owners are DatabaseRole objects: only those can have CNPG
+  # issue a certificate.
+  password_databases    = [for db in local.databases_for_iteration : db if db.authentication == "password"]
+  certificate_databases = [for db in local.databases_for_iteration : db if db.authentication == "certificate"]
+  password_owners       = distinct([for db in local.password_databases : db.owner])
+
+  # Owner => DatabaseRole name. Named after the owner, not after its first database, so
+  # reordering var.databases does not replace the role and its certificate. Prefixed with
+  # the cluster name because clusters in one namespace can have owners of the same name,
+  # with a dot, which neither part can contain: with a hyphen, owner "a_b" of cluster "pg"
+  # and owner "b" of cluster "pg-a" would get the same name.
+  certificate_roles = {
+    for owner in distinct([for db in local.certificate_databases : db.owner]) :
+    owner => "${var.cluster.name}.${trim(lower(replace(owner, "_", "-")), "-")}"
+  }
+
+  # Rules that make the certificate mandatory. They cover every database, not only the
+  # owner's, and non-TLS connections as well: otherwise a broad rule in
+  # postgresql_pg_hba could let the owner in without a certificate. Quoted, so that an
+  # owner called "all" or "replication" is not read as a keyword.
+  certificate_pg_hba = flatten([
+    for owner in keys(local.certificate_roles) : [
+      "hostssl all \"${owner}\" all cert",
+      "hostnossl all \"${owner}\" all reject",
+    ]
+  ])
+  pg_hba = concat(local.certificate_pg_hba, var.cluster.postgresql_pg_hba)
+
+  # Databases whose certificate is copied to another namespace, see certificate_sync.tf.
+  certificate_sync_databases = {
+    for db in local.certificate_databases : db.name => db
+    if var.cluster.client_certificate_sync && !contains(["", var.cluster.namespace], db.connection_secret_namespace)
+  }
+  certificate_sync_namespaces = toset([for db in local.certificate_sync_databases : db.connection_secret_namespace])
+  certificate_sync_name       = "${var.cluster.name}-client-cert-sync"
+  # In the application namespaces: clusters of the same name in different namespaces can
+  # sync to the same one.
+  certificate_sync_remote_name = "${var.cluster.namespace}.${local.certificate_sync_name}"
+
   # Backup mode. nonsensitive() because var.backup is sensitive (it carries S3 keys)
   # and these booleans drive count/conditionals; they contain no secret material.
   backup_in_tree = nonsensitive(var.backup.enabled && var.backup.method == "barmanObjectStore")

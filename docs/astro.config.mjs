@@ -24,6 +24,7 @@ export default defineConfig({
           label: 'Guides',
           items: [
             { slug: 'guides/databases' },
+            { slug: 'guides/authentication' },
             { slug: 'guides/cluster' },
             { slug: 'guides/backups' },
             { slug: 'guides/recovery' },

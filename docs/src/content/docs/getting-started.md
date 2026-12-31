@@ -7,7 +7,7 @@ description: Create a PostgreSQL cluster with one database and connect to it.
 
 - OpenTofu or Terraform 1.9.0 or later
 - The `hashicorp/kubernetes` provider, 2.8 or later
-- A Kubernetes cluster with the [CloudNativePG operator](https://cloudnative-pg.io/) installed: 1.25 or later, 1.26 or later for [database extensions](../guides/databases/#extensions)
+- A Kubernetes cluster with the [CloudNativePG operator](https://cloudnative-pg.io/) installed: 1.25 or later, 1.26 or later for [database extensions](../guides/databases/#extensions), 1.30 or later for [client certificates](../guides/authentication/#client-certificates)
 - An existing namespace for the database cluster
 - A storage class. The default is `longhorn`; set `storage_class` if yours has another name.
 

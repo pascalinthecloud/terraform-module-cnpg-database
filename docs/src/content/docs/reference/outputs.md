@@ -11,9 +11,10 @@ Outputs marked sensitive are hidden in the CLI. Show one with `tofu output <name
 | --- | --- | --- |
 | `connection_host` | Host name of the read-write service | No |
 | `connection_port` | Port, always `5432` | No |
-| `connection_uris` | Connection URI of each database, including the password | Yes |
+| `connection_uris` | Connection URI of each database, including the password if the owner has one | Yes |
 | `connection_secret_names` | Names of the connection secrets | No |
 | `password_secret_names` | Names of the password secrets | No |
+| `client_certificate_secrets` | `name` and `namespace` of the client certificate secret, by database name: the synced copy if there is one, else the original | No |
 | `database_names` | PostgreSQL database names | Yes |
 | `owner_usernames` | Database owners | Yes |
 

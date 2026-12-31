@@ -3,7 +3,7 @@ title: Databases and secrets
 description: Define databases, owners, connection secrets and extensions.
 ---
 
-Each entry in `databases` creates a CNPG `Database`, a managed owner role and a password secret.
+Each entry in `databases` creates a CNPG `Database`, a managed owner role and a password secret. An owner can also log in with a [client certificate](../authentication/#client-certificates) instead of a password.
 
 ```hcl
 databases = [
@@ -46,8 +46,8 @@ Each database gets a secret named `<name>-db-connection`, unless you set `create
 | `port` | `5432` |
 | `database` | PostgreSQL database name |
 | `username` | Owner |
-| `password` | Password, unencoded |
-| `uri` | `postgresql://…` with the password percent-encoded |
+| `password` | Password, unencoded. Missing for owners with a certificate |
+| `uri` | `postgresql://…` with the password percent-encoded, or without one for owners with a certificate |
 
 The host is the read-write service, which follows the primary after a failover.
 

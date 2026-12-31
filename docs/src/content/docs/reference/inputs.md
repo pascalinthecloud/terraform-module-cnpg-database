@@ -79,6 +79,14 @@ description: All module inputs with types and defaults.
 | `postgresql_wal_sender_timeout` | string | CNPG default (`5s`) |
 | `postgresql_wal_receiver_timeout` | string | CNPG default (`5s`) |
 | `postgresql_parameters` | map(string) | `{}` |
+| `postgresql_pg_hba` | list(string) | `[]` |
+| `postgresql_pg_ident` | list(string) | `[]` |
+
+### Authentication
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `client_certificate_sync` | bool | `false` | Copy client certificates to `connection_secret_namespace`; needs the [External Secrets Operator](../../guides/authentication/#applications-in-other-namespaces) |
 
 ## databases
 
@@ -88,7 +96,8 @@ A list of objects:
 | --- | --- | --- | --- |
 | `name` | string | required | Kubernetes object name, unique in the list |
 | `owner` | string | required | PostgreSQL role: letters, digits and underscores |
-| `password` | string | required | At least 8 characters |
+| `password` | string | required unless `authentication` is `certificate` | At least 8 characters |
+| `authentication` | string | `password` | `password` or [`certificate`](../../guides/authentication/#client-certificates) |
 | `pg_database_name` | string | `name` with `_` for `-` | PostgreSQL database name |
 | `database_reclaim_policy` | string | `retain` | `retain` or `delete` |
 | `create_connection_secret` | bool | `true` | Create `<name>-db-connection` |

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Create (or reuse) the kind cluster for the integration tests and install everything
 # the module depends on: cert-manager, CloudNativePG, the Barman Cloud Plugin, the
-# PodMonitor CRD, a PriorityClass and an S3-compatible object store.
+# External Secrets Operator, the PodMonitor CRD, a PriorityClass and an S3-compatible
+# object store.
 #
 # The kubeconfig is written to .kind/kubeconfig (or $KIND_KUBECONFIG); the default
 # ~/.kube/config is never touched.
@@ -63,6 +64,12 @@ log "Installing the Barman Cloud Plugin $BARMAN_PLUGIN_VERSION"
 kubectl apply --server-side --force-conflicts -f \
   "https://github.com/cloudnative-pg/plugin-barman-cloud/releases/download/$BARMAN_PLUGIN_VERSION/manifest.yaml"
 kubectl -n cnpg-system rollout status deploy/barman-cloud --timeout=10m
+
+# The release manifest installs into the default namespace.
+log "Installing the External Secrets Operator $EXTERNAL_SECRETS_VERSION"
+kubectl apply --server-side --force-conflicts -f \
+  "https://github.com/external-secrets/external-secrets/releases/download/$EXTERNAL_SECRETS_VERSION/external-secrets.yaml"
+kubectl -n default rollout status deploy --timeout=10m
 
 log "Installing the PodMonitor CRD ($PROMETHEUS_OPERATOR_VERSION)"
 kubectl apply --server-side -f \

@@ -15,7 +15,7 @@ make test-unit            # TF=terraform or TF=tofu
 
 ## Integration tests
 
-Go and [Terratest](https://terratest.gruntwork.io/) against a local [kind](https://kind.sigs.k8s.io/) cluster, in [tests/integration](https://github.com/pascalinthecloud/terraform-module-cnpg-database/tree/main/tests/integration). The kind cluster runs CloudNativePG, the Barman Cloud Plugin, cert-manager, the PodMonitor CRD and an S3-compatible object store ([versitygw](https://github.com/versity/versitygw)).
+Go and [Terratest](https://terratest.gruntwork.io/) against a local [kind](https://kind.sigs.k8s.io/) cluster, in [tests/integration](https://github.com/pascalinthecloud/terraform-module-cnpg-database/tree/main/tests/integration). The kind cluster runs CloudNativePG, the Barman Cloud Plugin, cert-manager, the External Secrets Operator, the PodMonitor CRD and an S3-compatible object store ([versitygw](https://github.com/versity/versitygw)).
 
 ```sh
 make kind-up              # needs Docker; kubeconfig goes to .kind/kubeconfig
@@ -26,6 +26,7 @@ make kind-down
 Every scenario runs in its own namespace, checks the result in Kubernetes and in PostgreSQL, and requires an empty plan after each apply. The scenarios cover:
 
 - databases and secrets
+- login with client certificates, their copy in other namespaces, and switching an owner to a certificate and back
 - day-2 changes: parameters, extensions, password rotation, reclaim policies, scaling
 - every optional cluster setting, set and removed again
 - a PostgreSQL minor upgrade
