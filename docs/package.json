@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "check:reference": "node scripts/check-reference.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.3",

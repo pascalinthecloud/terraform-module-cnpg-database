@@ -11,7 +11,7 @@ The module recovers through CNPG's built-in Barman Cloud support, which CNPG 1.3
 
 ```hcl
 module "restored" {
-  source = "github.com/pascalinthecloud/terraform-module-cnpg-database?ref=v0.6.0"
+  source = "github.com/pascalinthecloud/terraform-module-cnpg-database?ref=v0.7.0"
 
   cluster = {
     name         = "postgres-prod-restored"

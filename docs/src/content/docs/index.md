@@ -1,5 +1,5 @@
 ---
-title: CNPG Database Module
+title: Overview
 description: OpenTofu/Terraform module for PostgreSQL clusters and databases on CloudNativePG.
 ---
 
