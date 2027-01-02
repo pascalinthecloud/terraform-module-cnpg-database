@@ -67,3 +67,11 @@ make docs-check
 [The test workflow](https://github.com/pascalinthecloud/terraform-module-cnpg-database/blob/main/.github/workflows/tests.yaml) runs the unit tests with Terraform and OpenTofu, and the integration tests against the last two CloudNativePG minor releases, an operator upgrade between them, and the oldest supported Terraform and Kubernetes provider versions.
 
 [The docs workflow](https://github.com/pascalinthecloud/terraform-module-cnpg-database/blob/main/.github/workflows/docs.yaml) runs the reference check and builds the site on pull requests, and deploys it from `main`.
+
+## Releases
+
+[release-please](https://github.com/googleapis/release-please) reads the commit messages on `main` and keeps a release PR open with the next version, the changelog and the updated `?ref=` in the examples. Merging that PR creates the tag and publishes the release.
+
+- The version follows the [commit type](https://www.conventionalcommits.org/): `fix:` raises the patch version, `feat:` and breaking changes (`feat!:`) the minor version while the module is at 0.x. Other types don't start a release.
+- The checks of the release PR only start after **Approve workflows to run**.
+- A published tag can't be moved or deleted, but the release notes can still be edited. Add upgrade instructions there.

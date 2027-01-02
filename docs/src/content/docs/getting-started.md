@@ -26,7 +26,7 @@ variable "database_password" {
 }
 
 module "database" {
-  source = "github.com/pascalinthecloud/terraform-module-cnpg-database?ref=v0.7.0"
+  source = "github.com/pascalinthecloud/terraform-module-cnpg-database?ref=v0.8.0" # x-release-please-version
 
   cluster = {
     name          = "shared-postgres-dev"
