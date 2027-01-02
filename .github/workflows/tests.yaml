@@ -34,6 +34,8 @@ jobs:
           - { binary: tofu, version: 1.9.0 }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         if: matrix.binary == 'terraform'
@@ -74,6 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0 # tags, for the upgrade-from-last-release test
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
