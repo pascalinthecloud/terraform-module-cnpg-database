@@ -138,6 +138,7 @@ No modules.
 ```bash
 make test-unit            # no cluster needed
 make kind-up && make test-integration && make kind-down
+make docs-check           # reference pages list every input and output
 ```
 
 See [Development](https://pascalinthecloud.github.io/terraform-module-cnpg-database/development/) for the test setup. The documentation site lives
